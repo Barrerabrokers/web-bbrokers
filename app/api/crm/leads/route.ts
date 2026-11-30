@@ -123,12 +123,14 @@ export async function GET(request: NextRequest) {
   }
   const params = request.nextUrl.searchParams;
   const page = Math.max(1, Number(params.get("page")) || 1);
-  const pageSize = Math.min(500, Math.max(1, Number(params.get("pageSize")) || 50));
+  const today = params.get("filter") === "today";
+  const pageSize = today ? 20 : Math.min(500, Math.max(1, Number(params.get("pageSize")) || 50));
   const includeAll = canViewAllCrmContacts(session.user.role);
-  const sortColumn = params.get("sort") || "createdAt";
-  const allowedSortColumns = new Set(["name", "email", "phone", "whatsapp", "status", "temperature", "development", "campaign", "createdAt", "owner"]);
+  const sortColumn = today ? "updatedAt" : params.get("sort") || "createdAt";
+  const allowedSortColumns = new Set(["name", "email", "phone", "whatsapp", "status", "temperature", "development", "campaign", "createdAt", "updatedAt", "owner"]);
   const result = await getCrmLeadsPage({
     agentId: session.user.id,
+    today,
     includeAll,
     ownerId: includeAll ? params.get("owner") || session.user.id : session.user.id,
     status: params.get("status") || "all",
@@ -141,13 +143,13 @@ export async function GET(request: NextRequest) {
     page,
     pageSize,
     sortColumn: (allowedSortColumns.has(sortColumn) ? sortColumn : "createdAt") as Parameters<typeof getCrmLeadsPage>[0]["sortColumn"],
-    sortDirection: params.get("direction") === "asc" ? "asc" : "desc",
+    sortDirection: !today && params.get("direction") === "asc" ? "asc" : "desc",
   });
   const conversations = params.get("source") === "meta"
     ? Object.fromEntries((await listWhatsAppConversations({ agentId: session.user.id, includeAll })).filter(c => c.leadId && result.leads.some(l => l.id === c.leadId)).map(c => [c.leadId!, c.channel]))
     : undefined;
   const activities = await getCrmActivities(result.leads.map((lead) => lead.id));
-  return privateJson({ ...result, activities, conversations, page, pageSize, pageCount: Math.max(1, Math.ceil(result.total / pageSize)) });
+  return privateJson({ ...result, ...(today ? { filter: "today" } : {}), activities, conversations, page, pageSize, pageCount: Math.max(1, Math.ceil(result.total / pageSize)) });
 }
 
 export async function POST(request: NextRequest) {

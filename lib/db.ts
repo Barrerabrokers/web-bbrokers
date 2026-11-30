@@ -1,3 +1,4 @@
+import { CRM_TODAY_CONDITION } from "./crm-leads-today";
 import { crmBirthDatePatch } from "@/lib/crm-contact-birth-date";
 import { persistLeadWhatsAppForm } from "@/lib/whatsapp-lead-enrichment";
 import { getCrmCampaign, crmCampaignPatch } from "@/lib/crm-campaign";
@@ -2029,6 +2030,7 @@ export async function getCrmOccupationOptions(options: { agentId: string; includ
 }
 
 export type CrmLeadPageOptions = {
+  today?: boolean;
   province?: string;
   locality?: string;
   metaOnly?: boolean;
@@ -2041,7 +2043,7 @@ export type CrmLeadPageOptions = {
   query?: string;
   page?: number;
   pageSize?: number;
-  sortColumn?: "campaign" | "name" | "email" | "phone" | "whatsapp" | "status" | "temperature" | "development" | "createdAt" | "owner";
+  sortColumn?: "updatedAt" | "campaign" | "name" | "email" | "phone" | "whatsapp" | "status" | "temperature" | "development" | "createdAt" | "owner";
   sortDirection?: "asc" | "desc";
 };
 
@@ -2067,6 +2069,7 @@ export async function getCrmLeadsPage(
     } else if (options.ownerId && options.ownerId !== "all") {
       conditions.push(`l.assigned_agent_id = ${addValue(options.ownerId)}::uuid`);
     }
+    if (options.today) conditions.push(CRM_TODAY_CONDITION);
     if (options.status && options.status !== "all") {
       const statuses = leadStatusFilterValues(options.status).map(addValue);
       conditions.push(`lower(btrim(l.status)) IN (${statuses.join(", ")})`);
@@ -2117,6 +2120,7 @@ export async function getCrmLeadsPage(
       campaign: "lower(COALESCE(l.meta_properties->>'crm_campaign_name', l.meta_properties->>'whatsapp_referral_campaign_name', l.meta_properties->>'meta_campaign_name', ''))",
       development: "lower(COALESCE(NULLIF(d.name, ''), l.development_name_text, ''))",
       createdAt: "l.created_at",
+      updatedAt: "COALESCE(l.updated_at, l.created_at)",
       owner: "lower(COALESCE(a.name, ''))",
     };
     const orderBy = sortColumns[options.sortColumn || "createdAt"];
@@ -2146,6 +2150,7 @@ export async function getCrmLeadsPage(
     return { leads: (rows as unknown as CrmLeadRow[]).map(mapCrmLead), total };
   } catch (error) {
     console.error("Error fetching paginated CRM leads:", error);
+    if (options.today) throw error; // Never report an unavailable agenda as an empty day.
     return { leads: [], total: 0 };
   } finally {
     try { await releaseSharedDatabase(sql); } catch {}
