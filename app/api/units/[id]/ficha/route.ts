@@ -1,5 +1,5 @@
 import { isAccessoryUnit, accessoryUnitLabel } from "@/lib/unit-kind";
-import { canSeeDevelopmentPrices } from "@/lib/development-price-visibility";
+import { canSeeDevelopmentPrices, unitForPriceViewer } from "@/lib/development-price-visibility";
 import { canReadListing } from "@/lib/listing-visibility-policy";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
@@ -47,6 +47,8 @@ export async function GET(
     return NextResponse.json({ error: "Unidad no encontrada" }, { status: 404 });
   }
 
+  const visibleUnit = unitForPriceViewer(unit, development.slug, session?.user.role);
+
   const comments = new URL(request.url).searchParams
     .get("comments")
     ?.trim()
@@ -73,14 +75,17 @@ export async function GET(
     images: pdfImages,
     lines: [
       { text: "Ficha de unidad", size: 13, bold: true, gapAfter: 12 },
-      ...(canSeeDevelopmentPrices(development.slug, session?.user.role) ? [{ text: `Precio final: ${formatPrice(unit.price)}`, size: 14, bold: true }] : []),
-      ...(unit.downPayment
-        ? [{ text: `Anticipo: ${formatPrice(unit.downPayment)}`, size: 11 }]
+      ...(development.slug === "dome-torre-beruti" && !canSeeDevelopmentPrices(development.slug, session?.user.role)
+        ? [{ text: "Pedi cotizacion vigente - Barrera Brokers", size: 12, bold: true }]
         : []),
-      ...(unit.installmentCount && unit.installmentValue
+      ...(canSeeDevelopmentPrices(development.slug, session?.user.role) ? [{ text: `Precio final: ${formatPrice(unit.price)}`, size: 14, bold: true }] : []),
+      ...(visibleUnit.downPayment
+        ? [{ text: `Anticipo: ${formatPrice(visibleUnit.downPayment)}`, size: 11 }]
+        : []),
+      ...(unit.installmentCount && visibleUnit.installmentValue
         ? [
             {
-              text: `${unit.installmentCount} cuotas de ${formatPrice(unit.installmentValue)}`,
+              text: `${unit.installmentCount} cuotas de ${formatPrice(visibleUnit.installmentValue)}`,
               size: 11,
             },
           ]
@@ -93,8 +98,8 @@ export async function GET(
       ...(unit.totalArea ? [{ text: `Superficie total: ${unit.totalArea} m2`, size: 11 }] : []),
       ...(unit.floor ? [{ text: `Piso: ${unit.floor}`, size: 11 }] : []),
       ...(unit.orientation ? [{ text: `Orientacion: ${unit.orientation}`, size: 11 }] : []),
-      ...(unit.expenses
-        ? [{ text: `Expensas: ${formatPriceARS(unit.expenses)}/mes`, size: 11 }]
+      ...(visibleUnit.expenses
+        ? [{ text: `Expensas: ${formatPriceARS(visibleUnit.expenses)}/mes`, size: 11 }]
         : []),
       ...(unit.description
         ? [

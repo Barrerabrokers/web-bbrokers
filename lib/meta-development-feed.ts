@@ -25,7 +25,7 @@ export function buildMetaDevelopmentFeed(developments: FeedDevelopment[], locati
   const issues: {id: string; name: string; missing: string[]}[] = [];
   const seen = new Set<string>();
   for (const d of developments) {
-    if (d.visibility !== 'public') continue;
+    if (d.visibility !== 'public' || d.slug === 'dome-torre-beruti') continue;
     const missing: string[] = [];
     if (!d.id || seen.has(d.id)) missing.push('unique_id');
     seen.add(d.id);

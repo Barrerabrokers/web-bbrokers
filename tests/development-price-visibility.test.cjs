@@ -44,3 +44,17 @@ test('both Alpha developments share the policy and client-share rule', () => {
   }
   assert.equal(policy.hasAgentOnlyPrices('other-project'), false);
 });
+
+
+test('Beruti redacts all monetary fields for public viewers and preserves agent pricing', () => {
+  const beruti = { ...development, slug: 'dome-torre-beruti' };
+  for (const role of [undefined, null, '', 'customer', 'viewer']) {
+    const view = policy.developmentForPriceViewer(beruti, role);
+    assert.equal(policy.canSeeDevelopmentPrices(beruti.slug, role), false);
+    assert.doesNotMatch(JSON.stringify(view), /135100|53500|3400|private-list/);
+    assert.equal(view.units[0].price, 0);
+  }
+  for (const role of ['agent','admin','marketing']) {
+    assert.equal(policy.developmentForPriceViewer(beruti, role), beruti);
+  }
+});
