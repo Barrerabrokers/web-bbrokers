@@ -1,6 +1,6 @@
 import { recordMiaSalesWhatsAppInteraction } from "@/lib/mia-sales-interactions";
 import { getMiaAccess, miaAccessAllows } from '@/lib/mia-access';
-import { persistWhatsAppLeadForm } from "@/lib/whatsapp-lead-enrichment";
+import { persistWhatsAppLeadForm, resolveWhatsAppFormContact } from "@/lib/whatsapp-lead-enrichment";
 import { deliverMetaSocialText } from '@/lib/meta-social-send';
 import { generateMiaResetReply } from '@/lib/mia-reset-runtime';
 import { ensureContactIdentitySchema, phoneIdentityVariants, notifyCompanyWhatsAppReply, findContactLead } from '@/lib/whatsapp-contact-identity';
@@ -168,7 +168,7 @@ export async function getWhatsAppConversation(id: string) {
   } finally { await sql.end(); }
 }
 
-export async function ensureWhatsAppContact(phoneValue: string, contactName = "", businessPhoneNumberId?: string) {
+export async function ensureWhatsAppContact(phoneValue: string, contactName = "", businessPhoneNumberId?: string, formContent = "") {
   await ensureWhatsAppInboxSchema();
   const allowNewAi=(await getMiaAccess()).mode==='all';
   const phone = phoneValue.replace(/\D/g, "");
@@ -186,6 +186,11 @@ export async function ensureWhatsAppContact(phoneValue: string, contactName = ""
         ORDER BY (business_phone_number_id=${businessPhoneNumberId||null}) DESC NULLS LAST,last_message_at DESC,id LIMIT 1`;
       const conversationPhone=existing?.phone||phone;
       let lead=await findContactLead(tx,conversationPhone);
+      const previousLeadId = lead?.id;
+      const formLeadId = formContent ? await resolveWhatsAppFormContact(tx, previousLeadId, formContent) : previousLeadId;
+      if (formLeadId && formLeadId !== previousLeadId) {
+        [lead] = await tx`SELECT id,assigned_agent_id FROM crm_leads WHERE id=${formLeadId}`;
+      }
       if(!lead){
         const parts=contactName.trim().split(/\s+/).filter(Boolean);
         const split=splitInternationalPhone('+'+phone);
@@ -194,7 +199,8 @@ export async function ensureWhatsAppContact(phoneValue: string, contactName = ""
             ${split.countryCode||'+54'},${split.phone||phone},'Nuevo','WhatsApp IA') RETURNING id,assigned_agent_id`;
         lead=created[0];
       }
-      await tx`INSERT INTO crm_whatsapp_phone_aliases(phone_key,lead_id) VALUES(${identity.key},${lead.id}) ON CONFLICT(phone_key) DO NOTHING`;
+      await tx`INSERT INTO crm_whatsapp_phone_aliases(phone_key,lead_id) VALUES(${identity.key},${lead.id}) ON CONFLICT(phone_key) DO UPDATE SET lead_id=EXCLUDED.lead_id
+        WHERE crm_whatsapp_phone_aliases.lead_id=${previousLeadId || lead.id}`;
       const rows=await tx`
         INSERT INTO crm_whatsapp_conversations (id,phone,contact_name,lead_id,business_phone_number_id,ai_enabled,assigned_agent_id,ai_assist_assigned)
         VALUES (${crypto.randomUUID()},${conversationPhone},${contactName.trim()},${lead.id},${businessPhoneNumberId||null},${allowNewAi&&businessPhoneNumberId!==WHATSAPP_TEST_PHONE_ID},${lead.assigned_agent_id||null},${allowNewAi&&Boolean(lead.assigned_agent_id)})
