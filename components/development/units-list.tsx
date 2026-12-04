@@ -17,6 +17,7 @@ import { Unit } from "@/types";
 import { formatPrice } from "@/lib/utils";
 import { hasAgentOnlyPrices } from "@/lib/development-price-visibility";
 import { buildMailto } from "@/lib/mail-share";
+import { useSiteSettings } from "@/lib/use-site-settings";
 
 interface Props {
   units: Unit[];
@@ -92,13 +93,21 @@ export function UnitsList({
   canSeePrices = true,
   shareToken,
 }: Props) {
+  const isDorrego = developmentSlug === "dorrego-place";
+  const settings = useSiteSettings();
+  const inquiryNumber = settings.whatsapp.replace(/[^\d]/g, "");
+  const [floorFilter, setFloorFilter] = useState("todos");
+  const [frontFilter, setFrontFilter] = useState("todos");
   const [filter, setFilter] = useState<string>("todos");
   const [activeUnit, setActiveUnit] = useState<Unit | null>(null);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [shareComments, setShareComments] = useState("");
 
 
-  const safeUnits = useMemo(() => units.map(normalizeUnit), [units]);
+  const safeUnits = useMemo(() => {
+    const result = units.map(normalizeUnit);
+    return isDorrego ? result.sort((a,b) => Number(a.unitNumber)-Number(b.unitNumber)) : result;
+  }, [units, isDorrego]);
   const safeDevelopmentFeatures = useMemo(
     () => safeFeatures(developmentFeatures),
     [developmentFeatures]
@@ -110,10 +119,11 @@ export function UnitsList({
   }, [safeUnits]);
 
   const filteredUnits = useMemo(() => {
-    if (filter === "todos") return safeUnits;
-    if (filter === "cocheras") return safeUnits.filter(isAccessoryUnit);
-    return safeUnits.filter((u) => !isAccessoryUnit(u) && u.bedrooms === parseInt(filter));
-  }, [safeUnits, filter]);
+    return safeUnits.filter((u) => {
+      const roomsMatch = filter === "todos" || (filter === "cocheras" ? isAccessoryUnit(u) : !isAccessoryUnit(u) && u.bedrooms === Number(filter));
+      return roomsMatch && (!isDorrego || ((floorFilter === "todos" || u.floor === floorFilter) && (frontFilter === "todos" || u.orientation?.startsWith(frontFilter))));
+    });
+  }, [safeUnits, filter, floorFilter, frontFilter, isDorrego]);
 
   const activeFeatures =
     activeUnit && activeUnit.features.length > 0
@@ -134,7 +144,7 @@ export function UnitsList({
         : "";
       const unitId = params.get("unidad") || hashUnitId;
       if (!unitId) return;
-      const unit = safeUnits.find((candidate) => candidate.id === unitId);
+      const unit = safeUnits.find((candidate) => candidate.id === unitId || (isDorrego && candidate.unitNumber === unitId));
       if (!unit) return;
 
       if (hashUnitId && !params.get("unidad")) {
@@ -158,7 +168,7 @@ export function UnitsList({
       window.removeEventListener("hashchange", openFromUrl);
       window.removeEventListener("popstate", openFromUrl);
     };
-  }, [openUnit, safeUnits]);
+  }, [openUnit, safeUnits, isDorrego]);
 
   const closeUnit = () => {
     setActiveUnit(null);
@@ -288,6 +298,12 @@ export function UnitsList({
         })}
       </div>
 
+      {isDorrego && <search aria-label="Filtrar unidades de Dorrego Place" className="mb-8 flex flex-wrap items-end gap-4">
+        <label className="grid gap-2 text-sm" htmlFor="dorrego-floor">Piso<select id="dorrego-floor" name="piso" value={floorFilter} onChange={e => setFloorFilter(e.target.value)} className="min-h-12 rounded border border-bone/50 bg-ink px-3 text-base text-bone"><option value="todos">Todos los pisos</option>{Array.from(new Set(safeUnits.map(u=>u.floor))).map(f=><option key={f} value={f}>{f}</option>)}</select></label>
+        <label className="grid gap-2 text-sm" htmlFor="dorrego-front">Orientación<select id="dorrego-front" name="orientacion" value={frontFilter} onChange={e=>setFrontFilter(e.target.value)} className="min-h-12 rounded border border-bone/50 bg-ink px-3 text-base text-bone"><option value="todos">Todos los frentes</option><option>Frente Av. Dorrego</option><option>Frente Arévalo</option><option value="360°">360°</option></select></label>
+        <p role="status" className="py-3 text-sm">{filteredUnits.length} unidades disponibles</p>
+      </search>}
+      {isDorrego && filteredUnits.length === 0 && <p className="mb-8">No hay unidades con esta combinación de filtros.</p>}
       {/* Units grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {filteredUnits.map((unit) => {
@@ -297,6 +313,7 @@ export function UnitsList({
           return (
             <button
               key={unit.id}
+              data-unit-number={isDorrego ? unit.unitNumber : undefined}
               onClick={() => openUnit(unit)}
               className="group text-left overflow-hidden rounded-xl border border-[#d8c4af]/70 bg-[#f4ebdd] text-ink shadow-[0_18px_60px_rgba(0,0,0,0.22)] transition-all hover:-translate-y-1 hover:border-accent/80"
             >
@@ -363,6 +380,7 @@ export function UnitsList({
                     </span>
                   )}
                 </div>
+                {isDorrego && <div className="mb-4 space-y-2 text-sm"><p>Cubierta: {unit.area} m² · {Number.parseInt(unit.floor || "0") >= 8 ? "Terraza / semicub." : "Semicubierta"}: {unit.balconyArea} m² · Total: {unit.totalArea} m²</p><p>Contado — 1 pago</p><Image src={unit.images.find(i=>i.type === "plano")?.url || ""} alt={`Plano de la unidad ${unit.unitNumber}; abrir ficha para ampliar`} width={240} height={180} className="h-40 w-full bg-white object-contain" /></div>}
                 <div className="flex items-center justify-between pt-4 border-t border-ink/12">
                   <div>
                     {isAvailable && hasPaymentPlan(unit) ? (
@@ -384,7 +402,7 @@ export function UnitsList({
                       </div>
                     ) : (
                       <span className="font-display text-xl text-accent">
-                        {isAvailable ? canSeePrices ? formatPrice(unit.price) : "Consultar financiación" : "—"}
+                        {isAvailable ? canSeePrices ? formatPrice(unit.price) : isDorrego ? "Pedí cotización" : "Consultar financiación" : "—"}
                       </span>
                     )}
                   </div>
@@ -397,8 +415,12 @@ export function UnitsList({
       </div>
 
 
+      {isDorrego && <p className="mt-8 text-sm leading-relaxed text-bone/75">Las medidas expresadas son de carácter meramente orientativo y no constituyen parte de un documento legal. Las definitivas surgirán de los planos de subdivisión. Las imágenes empleadas en esta carpeta son de carácter ilustrativo. Las superficies de la lista prevalecen sobre las del plano. En pisos 8º y 9º, Terraza corresponde a Semicub. del brochure; se computa una sola vez.</p>}
       {activeUnit && (
         <UnitSheet key={activeUnit.id} unit={activeUnit} developmentName={developmentName}
+          consultationHref={isDorrego ? `https://wa.me/${inquiryNumber}?text=${encodeURIComponent(`Hola, quiero la cotización vigente de la unidad ${activeUnit.unitNumber} de Dorrego Place.`)}` : undefined}
+          visitHref={isDorrego ? `https://wa.me/${inquiryNumber}?text=${encodeURIComponent(`Hola, quiero coordinar una visita a la unidad ${activeUnit.unitNumber} de Dorrego Place.`)}` : undefined}
+          terraceLabel={isDorrego ? Number.parseInt(activeUnit.floor || "0") >= 8 ? "Terraza / semicub." : "Semicubierta" : undefined}
           developmentLocation={developmentLocation} canSeePrices={canSeePrices}
           features={activeFeatures || []} imageIndex={activeImageIndex}
           onImageChange={setActiveImageIndex} comments={shareComments} onCommentsChange={setShareComments}

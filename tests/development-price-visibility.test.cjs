@@ -58,3 +58,11 @@ test('Beruti redacts all monetary fields for public viewers and preserves agent 
     assert.equal(policy.developmentForPriceViewer(beruti, role), beruti);
   }
 });
+
+test('Dorrego keeps its cash prices internal across public serialization', () => {
+  const dorrego = { ...development, slug: 'dorrego-place' };
+  const publicView = policy.developmentForPriceViewer(dorrego);
+  assert.doesNotMatch(JSON.stringify(publicView), /135100|53500|3400|private-list/);
+  assert.equal(policy.canSeeDevelopmentPrices('dorrego-place'), false);
+  assert.equal(policy.developmentForPriceViewer(dorrego, 'agent'), dorrego);
+});

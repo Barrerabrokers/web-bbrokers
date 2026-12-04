@@ -57,7 +57,7 @@ async function spanishMetadata({
   const primaryImage =
     development.images.find((image) => image.isPrimary)?.url ||
     development.images[0]?.url;
-  const description = truncateDescription(
+  const description = development.slug === "dorrego-place" ? "Dorrego Place, Av. Dorrego 1511 Palermo Hollywood. Departamentos de 1 y 2 ambientes, terrazas 360°. 13 unidades disponibles. Consultá cotización vigente." : truncateDescription(
     `${development.name}: departamentos en ${development.location}, Buenos Aires. ${development.address ? `Ubicación: ${development.address}. ` : ""}Consultá unidades, planos, avance de obra y financiación.`,
     160
   );

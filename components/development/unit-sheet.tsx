@@ -14,6 +14,7 @@ interface Props {
   features: string[]; imageIndex: number; onImageChange: (index: number) => void;
   comments: string; onCommentsChange: (value: string) => void;
   pdfHref: string; whatsAppHref: string; mailHref: string; onClose: () => void;
+  consultationHref?: string; visitHref?: string; terraceLabel?: string;
 }
 
 export function UnitSheet(p: Props) {
@@ -41,7 +42,7 @@ export function UnitSheet(p: Props) {
   const facts = [
     p.canSeePrices ? ["Precio final", formatPrice(unit.price)] : null,
     unit.area > 0 ? ["Cubiertos", `${unit.area} m²`] : null,
-    unit.balconyArea ? ["Balcón", `${unit.balconyArea} m²`] : null,
+    unit.balconyArea ? [p.terraceLabel || "Balcón", `${unit.balconyArea} m²`] : null,
     unit.totalArea ? ["Totales", `${unit.totalArea} m²`] : null,
     unit.expenses ? ["Expensas", `$${unit.expenses.toLocaleString("es-AR")}`] : null,
   ].filter((fact): fact is string[] => Boolean(fact));
@@ -95,6 +96,8 @@ export function UnitSheet(p: Props) {
           </section>
         </div>
         <footer className={styles.actions}>
+          {p.consultationHref && <a href={p.consultationHref} target="_blank" rel="noopener noreferrer" className={styles.whatsapp}>Pedí cotización</a>}
+          {p.visitHref && <a href={p.visitHref} target="_blank" rel="noopener noreferrer">Coordinar visita</a>}
           <a href={p.whatsAppHref} target="_blank" rel="noopener noreferrer" className={styles.whatsapp}><MessageCircle size={18}/><span>WhatsApp</span></a>
           <a href={p.mailHref}><Mail size={18}/><span>Email</span></a>
           <a href={p.pdfHref} target="_blank" rel="noopener noreferrer"><FileText size={18}/><span>Ficha PDF</span></a>

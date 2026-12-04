@@ -125,7 +125,7 @@ export function buildDevelopmentDetailModel({
   const availableUnits = units.filter((unit) => unit.status === "disponible");
   const { minArea, maxArea } = getAreaRange(units.filter(unit => !isAccessoryUnit(unit)));
   const typologies = getTypologies(units);
-  const statusLabel = DEVELOPMENT_STATUS_LABELS[development.status];
+  const statusLabel = development.slug === "dorrego-place" ? "En etapa Instalaciones" : DEVELOPMENT_STATUS_LABELS[development.status];
   const fullAddress = `${development.address}, ${development.location}, Ciudad de Buenos Aires, Argentina`;
   const encodedAddress = encodeURIComponent(fullAddress);
   const unitCount = development.unitsCount || development.totalUnits || units.length;
@@ -147,7 +147,7 @@ export function buildDevelopmentDetailModel({
     },
     {
       label: "Avance",
-      value: `${development.progress}%`,
+      value: development.slug === "dorrego-place" ? "Instalaciones" : `${development.progress}%`,
       supporting: statusLabel,
     },
   ];
