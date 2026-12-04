@@ -93,7 +93,10 @@ export async function processCrmPush() {
       LEFT JOIN crm_activity_results r ON r.activity_id=a.id
       WHERE COALESCE(l.assigned_agent_id,a.created_by)=${sub.agent_id} AND (s.ends_at<=NOW() OR s.cancelled_at IS NOT NULL)
         AND COALESCE(TRIM(r.outcome),'')=''` as typeof candidates);
+    if (!candidates.length) continue;
+    const candidateKeys = candidates.map(item => item.event_key);
     const delivered=await sql`SELECT event_key FROM crm_push_deliveries WHERE subscription_id=${sub.id}
+      AND event_key = ANY(${candidateKeys})
       AND (sent_at IS NOT NULL OR retry_at>NOW() OR attempts>=5)`;
     const skip=new Set(delivered.map(r=>r.event_key));
     for(const item of candidates.filter(r=>!skip.has(r.event_key)).sort((a,b)=>+new Date(a.expires_at)-+new Date(b.expires_at)).slice(0,50)){

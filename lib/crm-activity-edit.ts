@@ -25,8 +25,12 @@ async function ensure(sql: Sql) {
 function version(row: {title:string;body:string|null;scheduled_at:unknown;reminder_minutes?:number;duration_minutes?:number;outcome_status?:string;cancelled_at?:unknown;ends_at?:unknown}, outcome:string) {
   return createHash("sha256").update(JSON.stringify([row.title,row.body || "",row.scheduled_at ? new Date(String(row.scheduled_at)).toISOString() : "",outcome,row.reminder_minutes || 60,row.duration_minutes || 30,row.outcome_status,row.cancelled_at,row.ends_at])).digest("hex");
 }
-async function details(sql: Sql, ids: string[]) {
-  const rows = await sql`SELECT a.id,a.title,a.body,a.scheduled_at,r.outcome,r.outcome_status,r.updated_at,agent.name AS updated_by_name,s.reminder_minutes,s.duration_minutes,m.ends_at,m.cancelled_at
+type ActivitySnapshot = { id: string; title: string; body: string | null; scheduled_at: unknown };
+async function details(sql: Sql, ids: string[], snapshots?: ActivitySnapshot[]) {
+  // Reuse the activity text already fetched by the caller. Editing still compares
+  // the snapshot hash with a fresh, locked row, so concurrent changes are rejected.
+  const fields = snapshots ? sql`a.id` : sql`a.id,a.title,a.body,a.scheduled_at`;
+  const rows = await sql`SELECT ${fields},r.outcome,r.outcome_status,r.updated_at,agent.name AS updated_by_name,s.reminder_minutes,s.duration_minutes,m.ends_at,m.cancelled_at
     FROM crm_activities a LEFT JOIN crm_activity_results r ON r.activity_id=a.id
     LEFT JOIN crm_meeting_schedules m ON m.activity_id=a.id
     LEFT JOIN crm_task_schedules s ON s.activity_id=a.id
@@ -36,15 +40,16 @@ async function details(sql: Sql, ids: string[]) {
     JOIN crm_leads l ON l.id=a.lead_id JOIN crm_meeting_bookings b ON b.starts_at=a.scheduled_at
       AND lower(b.guest_email)=lower(l.email)
     WHERE a.id=ANY(${ids}) AND a.type='reunion' GROUP BY a.id` : [];
-  return rows.map(r=>({id:r.id as string, reminderMinutes: (r.reminder_minutes || 60) as number,duration: r.duration_minutes == null ? undefined : Number(r.duration_minutes), editVersion:version(r as any,r.outcome || ""),meetingOutcome:(r.outcome || "") as string,
+  const byId = new Map(snapshots?.map(row => [row.id, row]));
+  return rows.map(metadata=>{ const r: Record<string, any> = { ...byId.get(metadata.id), ...metadata }; return ({id:r.id as string, reminderMinutes: (r.reminder_minutes || 60) as number,duration: r.duration_minutes == null ? undefined : Number(r.duration_minutes), editVersion:version(r as any,r.outcome || ""),meetingOutcome:(r.outcome || "") as string,
     meetingEndsAt:r.ends_at ? new Date(r.ends_at).toISOString() : ends.find(e=>e.id===r.id)?.ends_at ? new Date(ends.find(e=>e.id===r.id)!.ends_at).toISOString() : undefined,
     meetingCancelledAt:r.cancelled_at ? new Date(r.cancelled_at).toISOString() : undefined,
     meetingOutcomeStatus:r.outcome_status as "completed"|"cancelled"|undefined,
-    editedAt:r.updated_at ? new Date(r.updated_at).toISOString():undefined,editedByName:r.updated_by_name as string|undefined}));
+    editedAt:r.updated_at ? new Date(r.updated_at).toISOString():undefined,editedByName:r.updated_by_name as string|undefined}); });
 }
-export async function getCrmActivityEditDetails(ids:string[]) {
+export async function getCrmActivityEditDetails(ids:string[], snapshots?: ActivitySnapshot[]) {
   if (!ids.length) return [];
-  const sql=connection();try {await ensure(sql);return await details(sql,ids);} finally {await sql.end();}
+  const sql=connection();try {await ensure(sql);return await details(sql,ids,snapshots);} finally {await sql.end();}
 }
 export async function editCrmActivity(input:{id:string;version:string;title?:string;body?:string;scheduledAt?:string;outcome?:string;outcomeStatus?:"completed"|"cancelled";reminderMinutes?:number;duration?:number},actor:{id:string;includeAll:boolean}) {
   const sql=connection();try {

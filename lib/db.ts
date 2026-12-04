@@ -2137,7 +2137,11 @@ export async function getCrmLeadsPage(
     const total = Number(countRows[0]?.total || 0);
     const dataValues = [...values, pageSize, (page - 1) * pageSize];
     const rows = await sql.unsafe(
-      `SELECT l.*, d.name AS development_name, a.name AS assigned_agent_name, a.phone AS assigned_agent_phone
+      `SELECT l.id, l.first_name, l.last_name, l.email, l.country_code, l.phone, l.status, l.temperature, l.source, l.social_profile, l.linkedin_profile, l.occupation, l.website, l.development_id, l.development_name_text, l.assigned_agent_id, l.notes, l.hubspot_object_id, l.meta_lead_id, l.meta_form_id, l.meta_page_id, l.meta_properties, l.created_by, l.created_at, l.updated_at,
+         (SELECT COALESCE(jsonb_object_agg(key, value), '{}'::jsonb)
+          FROM jsonb_each(CASE WHEN jsonb_typeof(l.hubspot_properties) = 'object' THEN l.hubspot_properties ELSE '{}'::jsonb END)
+          WHERE value <> 'null'::jsonb AND value <> '""'::jsonb) AS hubspot_properties,
+         d.name AS development_name, a.name AS assigned_agent_name, a.phone AS assigned_agent_phone
        FROM crm_leads l
        LEFT JOIN developments d ON d.id = l.development_id
        LEFT JOIN agents a ON a.id = l.assigned_agent_id
@@ -2544,7 +2548,7 @@ export async function getCrmActivities(leadIds: string[], options: { calendarOnl
       ORDER BY act.created_at DESC
       LIMIT ${options.calendarOnly || leadIds.length === 1 ? null : 600}
     `;
-    const editDetails = await getCrmActivityEditDetails(rows.map(row => row.id));
+    const editDetails = await getCrmActivityEditDetails(rows.map(row => row.id), rows as unknown as CrmActivityRow[]);
     return (rows as unknown as CrmActivityRow[]).map(row => ({ ...mapCrmActivity(row), ...editDetails.find(item => item.id === row.id) }));
   } catch (error) {
     console.error("Error fetching CRM activities:", error);
