@@ -10,6 +10,7 @@ interface DevelopmentFinancingSectionProps {
 
 export function DevelopmentFinancingSection({ model }: DevelopmentFinancingSectionProps) {
   const { development, priceFrom, units, brochureHref, priceListHref } = model;
+  const isWeSurf = development.slug === "we-surf-recoleta";
   const isDorrego = development.slug === "dorrego-place";
   const isAlpha = development.slug === "alpha-place-libertador";
   const unitWithPlan = units.find(
@@ -29,11 +30,11 @@ export function DevelopmentFinancingSection({ model }: DevelopmentFinancingSecti
             Elegí tu unidad. Conocé su plan de pago.
           </h2>
           <p className="mt-6 max-w-xl text-base leading-relaxed text-[#070707]/80 md:text-lg">
-            {isDorrego ? "Pedinos la cotización vigente de la unidad que te interesa, con forma de pago (Contado / 1 Pago) y condiciones." : isAlpha ? "Pedinos la cotización vigente de la unidad que te interesa, con anticipo, cantidad de cuotas, moneda y condiciones de ajuste." : "Consultá el anticipo y las cuotas de cada unidad. Las condiciones pueden variar según disponibilidad."}
+            {isWeSurf ? "Pedinos la cotización vigente y las condiciones de la unidad que te interesa. Lista de referencia: junio de 2026; confirmar vigencia." : isDorrego ? "Pedinos la cotización vigente de la unidad que te interesa, con forma de pago (Contado / 1 Pago) y condiciones." : isAlpha ? "Pedinos la cotización vigente de la unidad que te interesa, con anticipo, cantidad de cuotas, moneda y condiciones de ajuste." : "Consultá el anticipo y las cuotas de cada unidad. Las condiciones pueden variar según disponibilidad."}
           </p>
         </div>
 
-        {!isDorrego && (!isAlpha || unitWithPlan) && <div className={`grid gap-px overflow-hidden border border-[#070707]/12 bg-[#070707]/12 ${hideFinalPrice ? "md:grid-cols-2" : "md:grid-cols-3"}`} data-dev-reveal>
+        {!isWeSurf && !isDorrego && (!isAlpha || unitWithPlan) && <div className={`grid gap-px overflow-hidden border border-[#070707]/12 bg-[#070707]/12 ${hideFinalPrice ? "md:grid-cols-2" : "md:grid-cols-3"}`} data-dev-reveal>
           {!hideFinalPrice && <div className="bg-[#f8f5ef] p-6">
             <Calculator className="mb-10 h-5 w-5 text-[#3a1d17]" />
             <p className="text-[10px] uppercase tracking-[0.16em] text-[#070707]/75">
@@ -73,6 +74,8 @@ export function DevelopmentFinancingSection({ model }: DevelopmentFinancingSecti
         )}
 
         {isDorrego && <div className="border-t border-ink/25 pt-6 lg:col-start-2"><p className="font-display text-3xl">Contado — 1 pago</p><p className="my-6">Consultá la cotización vigente y coordiná una visita a la unidad que elegís.</p><a href="#unidades" className="btn-primary">Elegir mi unidad</a></div>}
+
+        {isWeSurf && <div className="border-t border-ink/25 pt-6"><p className="mb-6">Consultá disponibilidad, cotización y coordiná una visita.</p><a href="#unidades" className="btn-primary">Elegir mi unidad</a></div>}
 
         {hasDocuments && (
           <div className="lg:col-start-2" data-dev-reveal>

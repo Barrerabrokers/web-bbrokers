@@ -93,6 +93,7 @@ export function UnitsList({
   canSeePrices = true,
   shareToken,
 }: Props) {
+  const isWeSurf = developmentSlug === "we-surf-recoleta";
   const isDorrego = developmentSlug === "dorrego-place";
   const settings = useSiteSettings();
   const inquiryNumber = settings.whatsapp.replace(/[^\d]/g, "");
@@ -106,8 +107,8 @@ export function UnitsList({
 
   const safeUnits = useMemo(() => {
     const result = units.map(normalizeUnit);
-    return isDorrego ? result.sort((a,b) => Number(a.unitNumber)-Number(b.unitNumber)) : result;
-  }, [units, isDorrego]);
+    return isDorrego || isWeSurf ? result.sort((a,b) => a.unitNumber.localeCompare(b.unitNumber, "es", { numeric: true })) : result;
+  }, [units, isDorrego, isWeSurf]);
   const safeDevelopmentFeatures = useMemo(
     () => safeFeatures(developmentFeatures),
     [developmentFeatures]
@@ -144,7 +145,7 @@ export function UnitsList({
         : "";
       const unitId = params.get("unidad") || hashUnitId;
       if (!unitId) return;
-      const unit = safeUnits.find((candidate) => candidate.id === unitId || (isDorrego && candidate.unitNumber === unitId));
+      const unit = safeUnits.find((candidate) => candidate.id === unitId || ((isDorrego || isWeSurf) && candidate.unitNumber === unitId));
       if (!unit) return;
 
       if (hashUnitId && !params.get("unidad")) {
@@ -168,7 +169,7 @@ export function UnitsList({
       window.removeEventListener("hashchange", openFromUrl);
       window.removeEventListener("popstate", openFromUrl);
     };
-  }, [openUnit, safeUnits, isDorrego]);
+  }, [openUnit, safeUnits, isDorrego, isWeSurf]);
 
   const closeUnit = () => {
     setActiveUnit(null);
@@ -215,7 +216,7 @@ export function UnitsList({
     const lines = [
       `Ficha de unidad - ${developmentName}`,
       `Unidad: ${unit.unitNumber}`,
-      `Tipología: ${isAccessoryUnit(unit) ? accessoryUnitLabel(unit) : bedroomsLabel(unit.bedrooms)}`,
+      `Tipología: ${isAccessoryUnit(unit) ? accessoryUnitLabel(unit) : isWeSurf ? unit.unitNumber === "11" ? "PH — Penthouse" : "Dos ambientes libres" : bedroomsLabel(unit.bedrooms)}`,
       !isAccessoryUnit(unit) && unit.bathrooms > 0 ? `Baños: ${unit.bathrooms}` : null,
       unit.area > 0 ? `Superficie cubierta: ${unit.area}m²` : null,
       unit.totalArea ? `Superficie total: ${unit.totalArea}m²` : null,
@@ -292,7 +293,7 @@ export function UnitsList({
                   : "bg-transparent text-bone/70 border-bone/20 hover:border-accent"
               }`}
             >
-              {bedroomsLabel(b)} ({count})
+              {isWeSurf && b === 0 ? "PH — Penthouse" : bedroomsLabel(b)} ({count})
             </button>
           );
         })}
@@ -311,11 +312,12 @@ export function UnitsList({
             unit.images[0]?.url;
           const isAvailable = unit.status === "disponible";
           return (
+            <article key={unit.id}>
             <button
-              key={unit.id}
-              data-unit-number={isDorrego ? unit.unitNumber : undefined}
+              type="button"
+              data-unit-number={isDorrego || isWeSurf ? unit.unitNumber : undefined}
               onClick={() => openUnit(unit)}
-              className="group text-left overflow-hidden rounded-xl border border-[#d8c4af]/70 bg-[#f4ebdd] text-ink shadow-[0_18px_60px_rgba(0,0,0,0.22)] transition-all hover:-translate-y-1 hover:border-accent/80"
+              className="group w-full text-left overflow-hidden rounded-xl border border-[#d8c4af]/70 bg-[#f4ebdd] text-ink shadow-[0_18px_60px_rgba(0,0,0,0.22)] transition-all hover:-translate-y-1 hover:border-accent/80"
             >
               <div className="relative aspect-[4/3] bg-[#e7d8c8]">
                 {unit.videoUrl ? (
@@ -363,7 +365,7 @@ export function UnitsList({
                 <div className="flex flex-wrap gap-3 text-ink/68 text-xs mb-4">
                   <span className="flex items-center gap-1">
                     {isAccessoryUnit(unit) ? <Car className="h-3 w-3 text-accent" /> : <Bed className="h-3 w-3 text-accent" />}
-                    {isAccessoryUnit(unit) ? accessoryUnitLabel(unit) : bedroomsLabel(unit.bedrooms)}
+                    {isAccessoryUnit(unit) ? accessoryUnitLabel(unit) : isWeSurf ? unit.unitNumber === "11" ? "PH — Penthouse" : "Dos ambientes libres" : bedroomsLabel(unit.bedrooms)}
                   </span>
                   {!isAccessoryUnit(unit) && unit.bathrooms > 0 && <span className="flex items-center gap-1">
                     <Bath className="h-3 w-3 text-accent" />
@@ -380,6 +382,7 @@ export function UnitsList({
                     </span>
                   )}
                 </div>
+                {isWeSurf && <div className="mb-4 space-y-2 text-sm"><p>Propuesta / Render</p><p>Cubierta: {unit.area} m² · Balcón: {unit.balconyArea} m² · Total: {unit.totalArea} m²</p>{unit.features.filter(f => /^(Amenities|Superficie propia):/.test(f)).map(f => <p key={f}>{f}</p>)}</div>}
                 {isDorrego && <div className="mb-4 space-y-2 text-sm"><p>Cubierta: {unit.area} m² · {Number.parseInt(unit.floor || "0") >= 8 ? "Terraza / semicub." : "Semicubierta"}: {unit.balconyArea} m² · Total: {unit.totalArea} m²</p><p>Contado — 1 pago</p><Image src={unit.images.find(i=>i.type === "plano")?.url || ""} alt={`Plano de la unidad ${unit.unitNumber}; abrir ficha para ampliar`} width={240} height={180} className="h-40 w-full bg-white object-contain" /></div>}
                 <div className="flex items-center justify-between pt-4 border-t border-ink/12">
                   <div>
@@ -402,7 +405,7 @@ export function UnitsList({
                       </div>
                     ) : (
                       <span className="font-display text-xl text-accent">
-                        {isAvailable ? canSeePrices ? formatPrice(unit.price) : isDorrego ? "Pedí cotización" : "Consultar financiación" : "—"}
+                        {isAvailable ? canSeePrices ? formatPrice(unit.price) : isDorrego || isWeSurf ? "Pedí cotización" : "Consultar financiación" : "—"}
                       </span>
                     )}
                   </div>
@@ -410,6 +413,8 @@ export function UnitsList({
                 </div>
               </div>
             </button>
+            {isWeSurf && <div className="flex flex-wrap gap-3 py-4 text-sm"><a className="rounded-full border border-bone/40 px-4 py-3" href={`https://wa.me/${inquiryNumber}?text=${encodeURIComponent(`Hola, quiero la cotización vigente de la unidad ${unit.unitNumber} de ${developmentName}.`)}`} target="_blank" rel="noopener noreferrer">Pedí cotización</a><a className="rounded-full border border-bone/40 px-4 py-3" href={`https://wa.me/${inquiryNumber}?text=${encodeURIComponent(`Hola, quiero coordinar una visita a la unidad ${unit.unitNumber} de ${developmentName}.`)}`} target="_blank" rel="noopener noreferrer">Coordinar visita</a></div>}
+            </article>
           );
         })}
       </div>
@@ -418,9 +423,12 @@ export function UnitsList({
       {isDorrego && <p className="mt-8 text-sm leading-relaxed text-bone/75">Las medidas expresadas son de carácter meramente orientativo y no constituyen parte de un documento legal. Las definitivas surgirán de los planos de subdivisión. Las imágenes empleadas en esta carpeta son de carácter ilustrativo. Las superficies de la lista prevalecen sobre las del plano. En pisos 8º y 9º, Terraza corresponde a Semicub. del brochure; se computa una sola vez.</p>}
       {activeUnit && (
         <UnitSheet key={activeUnit.id} unit={activeUnit} developmentName={developmentName}
-          consultationHref={isDorrego ? `https://wa.me/${inquiryNumber}?text=${encodeURIComponent(`Hola, quiero la cotización vigente de la unidad ${activeUnit.unitNumber} de Dorrego Place.`)}` : undefined}
-          visitHref={isDorrego ? `https://wa.me/${inquiryNumber}?text=${encodeURIComponent(`Hola, quiero coordinar una visita a la unidad ${activeUnit.unitNumber} de Dorrego Place.`)}` : undefined}
+          consultationHref={isDorrego || isWeSurf ? `https://wa.me/${inquiryNumber}?text=${encodeURIComponent(`Hola, quiero la cotización vigente de la unidad ${activeUnit.unitNumber} de ${developmentName}.`)}` : undefined}
+          visitHref={isDorrego || isWeSurf ? `https://wa.me/${inquiryNumber}?text=${encodeURIComponent(`Hola, quiero coordinar una visita a la unidad ${activeUnit.unitNumber} de ${developmentName}.`)}` : undefined}
           terraceLabel={isDorrego ? Number.parseInt(activeUnit.floor || "0") >= 8 ? "Terraza / semicub." : "Semicubierta" : undefined}
+          typologyLabel={isWeSurf ? activeUnit.unitNumber === "11" ? "PH — Penthouse" : "Dos ambientes libres" : undefined}
+          showReferenceCaptions={isWeSurf}
+          extraFacts={isWeSurf ? activeUnit.features.filter(f => /^(Amenities|Superficie propia):/.test(f)).map(f => f.split(": ")) : undefined}
           developmentLocation={developmentLocation} canSeePrices={canSeePrices}
           features={activeFeatures || []} imageIndex={activeImageIndex}
           onImageChange={setActiveImageIndex} comments={shareComments} onCommentsChange={setShareComments}

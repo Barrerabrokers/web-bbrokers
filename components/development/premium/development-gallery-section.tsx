@@ -25,6 +25,7 @@ export function DevelopmentGallerySection({ model }: DevelopmentGallerySectionPr
 
         <div data-dev-reveal>
           <DevelopmentMediaMosaic
+            showCaptions={development.slug === "we-surf-recoleta"}
             images={development.images}
             name={development.name}
             video={coverVideo}

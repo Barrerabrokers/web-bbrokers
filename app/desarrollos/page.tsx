@@ -195,7 +195,7 @@ export default async function DesarrollosPage() {
 
                         <div className="flex items-baseline justify-between pt-3 border-t border-bone/15">
                           <span className="font-display text-lg text-accent">
-                            {priceFrom ? `Desde ${formatPrice(priceFrom)}` : "—"}
+                            {priceFrom ? `Desde ${formatPrice(priceFrom)}${dev.slug === "we-surf-recoleta" ? "*" : ""}` : "—"}
                           </span>
                           {dev.completionDate && (
                             <span className="text-[10px] uppercase tracking-widest text-bone/50">
@@ -203,6 +203,7 @@ export default async function DesarrollosPage() {
                             </span>
                           )}
                         </div>
+                        {dev.slug === "we-surf-recoleta" && <p className="text-xs leading-relaxed text-bone/75">*Lista junio 2026. Moneda no especificada; se asume USD. Confirmar vigencia.</p>}
                       </div>
                     </Link>
                   );

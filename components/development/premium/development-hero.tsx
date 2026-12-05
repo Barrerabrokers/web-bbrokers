@@ -105,11 +105,12 @@ export function DevelopmentHero({ model }: DevelopmentHeroProps) {
 
           <aside className="border border-[#070707]/14 bg-[#f8f5ef] p-5 text-[#070707] shadow-[0_30px_90px_rgba(0,0,0,0.38)] md:p-6" data-dev-reveal>
             <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#3a1d17]">
-              {development.slug === "dorrego-place" && !priceFrom ? "Contado — 1 pago" : hasAgentOnlyPrices(development.slug) && !priceFrom ? "Anticipo desde" : "Precio inicial"}
+              {development.slug === "we-surf-recoleta" ? "Desde" : development.slug === "dorrego-place" && !priceFrom ? "Contado — 1 pago" : hasAgentOnlyPrices(development.slug) && !priceFrom ? "Anticipo desde" : "Precio inicial"}
             </p>
             <p className="mt-2 font-display text-5xl font-light tracking-[-0.035em] text-[#3a1d17]">
-              {priceFrom ? formatPrice(priceFrom) : hasAgentOnlyPrices(development.slug) && model.availableUnits.some(unit => unit.downPayment) ? formatPrice(Math.min(...model.availableUnits.filter(unit => unit.downPayment).map(unit => unit.downPayment!))) : "Consultar"}
+              {priceFrom ? `${formatPrice(priceFrom)}${development.slug === "we-surf-recoleta" ? "*" : ""}` : hasAgentOnlyPrices(development.slug) && model.availableUnits.some(unit => unit.downPayment) ? formatPrice(Math.min(...model.availableUnits.filter(unit => unit.downPayment).map(unit => unit.downPayment!))) : "Consultar"}
             </p>
+            {development.slug === "we-surf-recoleta" && <p className="mt-3 text-sm leading-relaxed">*Precio lista Junio 2026, moneda no especificada en planilla (se asume USD). Confirmar vigencia.</p>}
             <div className="mt-6 grid grid-cols-2 gap-px bg-[#070707]/12">
               <div className="bg-[#f8f5ef] p-4">
                 <span className="block text-[10px] uppercase tracking-[0.16em] text-[#070707]/50">

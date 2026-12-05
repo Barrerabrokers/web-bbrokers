@@ -14,6 +14,7 @@ interface Props {
   features: string[]; imageIndex: number; onImageChange: (index: number) => void;
   comments: string; onCommentsChange: (value: string) => void;
   pdfHref: string; whatsAppHref: string; mailHref: string; onClose: () => void;
+  typologyLabel?: string; showReferenceCaptions?: boolean; extraFacts?: string[][];
   consultationHref?: string; visitHref?: string; terraceLabel?: string;
 }
 
@@ -40,6 +41,7 @@ export function UnitSheet(p: Props) {
   }, []);
   const payment = Boolean(unit.downPayment || unit.installmentCount || unit.installmentValue);
   const facts = [
+    ...(p.extraFacts || []),
     p.canSeePrices ? ["Precio final", formatPrice(unit.price)] : null,
     unit.area > 0 ? ["Cubiertos", `${unit.area} m²`] : null,
     unit.balconyArea ? [p.terraceLabel || "Balcón", `${unit.balconyArea} m²`] : null,
@@ -57,7 +59,7 @@ export function UnitSheet(p: Props) {
             <p className={styles.eyebrow}>{p.developmentName}</p>
             <h2 id="unit-sheet-title">{parking ? unit.unitNumber : `Unidad ${unit.unitNumber}`}</h2>
             <p className={styles.subtitle}>
-              {parking ? accessoryUnitLabel(unit) : `${unit.bedrooms || 1} ambiente${unit.bedrooms > 1 ? "s" : ""}${unit.bathrooms > 0 ? ` · ${unit.bathrooms} baño${unit.bathrooms > 1 ? "s" : ""}` : ""}`}
+              {p.typologyLabel || (parking ? accessoryUnitLabel(unit) : `${unit.bedrooms || 1} ambiente${unit.bedrooms > 1 ? "s" : ""}${unit.bathrooms > 0 ? ` · ${unit.bathrooms} baño${unit.bathrooms > 1 ? "s" : ""}` : ""}`)}
               {unit.floor ? ` · Piso ${unit.floor}` : ""}{unit.orientation ? ` · ${unit.orientation}` : ""}
             </p>
           </div>
@@ -70,6 +72,7 @@ export function UnitSheet(p: Props) {
                 : image && failedImage !== image.url ? <Image src={image.url} alt={`${unit.unitNumber} — ${image.type === "plano" ? "plano" : "imagen"}`} fill sizes="(max-width: 700px) 90vw, 60vw" className="object-contain" onError={() => setFailedImage(image.url)} />
                 : <p className={styles.empty}>Imagen no disponible. Podés consultar la ficha PDF.</p>}
             </div>
+            {p.showReferenceCaptions && <p className="p-3 text-sm">{image?.type === "render" ? "Propuesta / Render" : "Unidad real terminada / Foto real"}. Referencia de diseño y terminaciones; no representa necesariamente esta unidad ni el PH.</p>}
             <div className={styles.imageTabs} aria-label="Elegir imagen">
               {unit.images.map((item, index) => <button type="button" key={item.id || index} aria-pressed={p.imageIndex === index} onClick={() => p.onImageChange(index)}>{item.type === "plano" ? "Plano" : "Imagen"} {unit.images.length > 1 ? index + 1 : ""}</button>)}
               {unit.videoUrl && <button type="button" aria-pressed={p.imageIndex === -1} onClick={() => p.onImageChange(-1)}>Video</button>}

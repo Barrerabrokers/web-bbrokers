@@ -10,9 +10,10 @@ interface Props {
   images: DevelopmentImage[];
   name: string;
   video?: string;
+  showCaptions?: boolean;
 }
 
-export function DevelopmentMediaMosaic({ images, name, video }: Props) {
+export function DevelopmentMediaMosaic({ images, name, video, showCaptions = false }: Props) {
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const safeImages = Array.isArray(images)
     ? images.filter((image) => typeof image?.url === "string" && image.url.trim().length > 0)
@@ -20,8 +21,8 @@ export function DevelopmentMediaMosaic({ images, name, video }: Props) {
   const primaryIndex = Math.max(0, safeImages.findIndex((image) => image.isPrimary));
   const primaryImage = safeImages[primaryIndex] || safeImages[0];
   const secondaryImages = video
-    ? safeImages.slice(0, 4)
-    : safeImages.filter((_, index) => index !== primaryIndex).slice(0, 4);
+    ? safeImages.slice(0, showCaptions ? undefined : 4)
+    : safeImages.filter((_, index) => index !== primaryIndex).slice(0, showCaptions ? undefined : 4);
 
   const openImage = (image: DevelopmentImage) => {
     const index = safeImages.findIndex((candidate) => candidate.url === image.url);
@@ -81,7 +82,7 @@ export function DevelopmentMediaMosaic({ images, name, video }: Props) {
         </div>
 
         {secondaryImages.length > 0 && (
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-1">
+          <div className={`grid grid-cols-2 gap-3 ${showCaptions ? "" : "lg:grid-cols-1"}`}>
             {secondaryImages.map((image, index) => (
               <button
                 key={image.id || image.url}
@@ -97,7 +98,8 @@ export function DevelopmentMediaMosaic({ images, name, video }: Props) {
                   className="object-cover transition-transform duration-700 group-hover:scale-[1.035]"
                   sizes="(max-width: 1024px) 50vw, 20vw"
                 />
-                {index === secondaryImages.length - 1 && safeImages.length > 5 && (
+                {showCaptions && <span className="absolute inset-x-0 bottom-0 bg-ink/90 p-3 text-sm text-white">{image.caption}</span>}
+                {!showCaptions && index === secondaryImages.length - 1 && safeImages.length > 5 && (
                   <span className="absolute bottom-3 right-3 inline-flex items-center gap-2 rounded-full bg-ink/85 px-3 py-2 text-[10px] font-medium uppercase tracking-[0.14em] text-bone shadow-sm">
                     <Images className="h-3.5 w-3.5" />
                     {safeImages.length} fotos
@@ -151,6 +153,7 @@ export function DevelopmentMediaMosaic({ images, name, video }: Props) {
               </button>
             </>
           )}
+          {showCaptions && <p className="absolute bottom-2 inset-x-12 text-center text-sm text-white">{safeImages[activeIndex].caption}</p>}
           <div
             className="relative h-[82vh] w-[88vw]"
             onClick={(event) => event.stopPropagation()}

@@ -66,3 +66,12 @@ test('Dorrego keeps its cash prices internal across public serialization', () =>
   assert.equal(policy.canSeeDevelopmentPrices('dorrego-place'), false);
   assert.equal(policy.developmentForPriceViewer(dorrego, 'agent'), dorrego);
 });
+
+test('WeSurf exposes only starting price, not individual prices or financing', () => {
+ const source = {...development, slug:'we-surf-recoleta',priceFrom:135000,minPriceAvailable:135000};
+ const view = policy.developmentForPriceViewer(source);
+ assert.equal(view.priceFrom,135000);assert.equal(view.minPriceAvailable,135000);
+ assert.doesNotMatch(JSON.stringify(view.units), /135100|53500|3400/);
+ assert.equal(view.priceListUrl,undefined);
+ assert.equal(policy.developmentForPriceViewer(source,'agent'),source);
+});

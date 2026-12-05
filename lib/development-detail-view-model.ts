@@ -124,7 +124,7 @@ export function buildDevelopmentDetailModel({
   const units = safeUnits(development);
   const availableUnits = units.filter((unit) => unit.status === "disponible");
   const { minArea, maxArea } = getAreaRange(units.filter(unit => !isAccessoryUnit(unit)));
-  const typologies = getTypologies(units);
+  const typologies = development.slug === "we-surf-recoleta" ? ["2 ambientes integrados", "PH — Penthouse"] : getTypologies(units);
   const statusLabel = development.slug === "dorrego-place" ? "En etapa Instalaciones" : DEVELOPMENT_STATUS_LABELS[development.status];
   const fullAddress = `${development.address}, ${development.location}, Ciudad de Buenos Aires, Argentina`;
   const encodedAddress = encodeURIComponent(fullAddress);

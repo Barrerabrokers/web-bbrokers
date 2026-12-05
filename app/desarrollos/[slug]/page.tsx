@@ -57,7 +57,7 @@ async function spanishMetadata({
   const primaryImage =
     development.images.find((image) => image.isPrimary)?.url ||
     development.images[0]?.url;
-  const description = development.slug === "dorrego-place" ? "Dorrego Place, Av. Dorrego 1511 Palermo Hollywood. Departamentos de 1 y 2 ambientes, terrazas 360°. 13 unidades disponibles. Consultá cotización vigente." : truncateDescription(
+  const description = development.slug === "we-surf-recoleta" ? "WeSurf Recoleta — Laprida y Av. Las Heras, Recoleta. 7 unidades disponibles desde USD 135.000*. 2 ambientes integrados + PH, concepto abierto, sistema hotelero, balcones amplios y vista 360°. Pedí cotización vigente." : development.slug === "dorrego-place" ? "Dorrego Place, Av. Dorrego 1511 Palermo Hollywood. Departamentos de 1 y 2 ambientes, terrazas 360°. 13 unidades disponibles. Consultá cotización vigente." : truncateDescription(
     `${development.name}: departamentos en ${development.location}, Buenos Aires. ${development.address ? `Ubicación: ${development.address}. ` : ""}Consultá unidades, planos, avance de obra y financiación.`,
     160
   );
