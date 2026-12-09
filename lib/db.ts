@@ -1,3 +1,4 @@
+import { assertCrmLeadWriteAccess, CrmLeadWriteAccessError, type CrmLeadWriteAccess } from "./crm-lead-write-access";
 import { CRM_TODAY_CONDITION } from "./crm-leads-today";
 import { crmBirthDatePatch } from "@/lib/crm-contact-birth-date";
 import { persistLeadWhatsAppForm } from "@/lib/whatsapp-lead-enrichment";
@@ -2210,8 +2211,8 @@ export async function getCrmLeadById(
 }
 
 export async function upsertCrmLead(
-  data: CrmLeadInput & { ownerActorId?: string; preserveOwner?: boolean }
-): Promise<{ lead: CrmLead | null; error: string | null }> {
+  data: CrmLeadInput & { ownerActorId?: string; preserveOwner?: boolean; writeAccess?: CrmLeadWriteAccess }
+): Promise<{ lead: CrmLead | null; error: string | null; errorStatus?: number }> {
   let sql: ReturnType<typeof getPgConnection> | null = null;
   try {
     sql = getPgConnection();
@@ -2227,6 +2228,9 @@ export async function upsertCrmLead(
         : null;
     const rows = await sql.begin(async tx => {
       await tx`SELECT set_config('crm.owner_actor_id', ${data.ownerActorId || ""}, true)`;
+      if (data.writeAccess) {
+        await assertCrmLeadWriteAccess(tx, data.writeAccess, id, data.assignedAgentId, data.preserveOwner === true);
+      }
       return await tx`
       INSERT INTO crm_leads (
         id,
@@ -2333,6 +2337,7 @@ export async function upsertCrmLead(
     return {
       lead: null,
       error: duplicated ? "Ya existe un lead con ese mail" : message,
+      errorStatus: error instanceof CrmLeadWriteAccessError ? error.status : undefined,
     };
   } finally {
     try {

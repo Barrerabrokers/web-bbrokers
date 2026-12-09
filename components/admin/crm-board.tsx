@@ -2787,6 +2787,7 @@ function ContactDetail({
         throw new Error(data?.error || "No se pudo guardar el cambio");
       }
 
+      if (!canAssignTeam && payload.assignedAgentId && payload.assignedAgentId !== currentAgentId) onClose();
       await onRefreshLeads();
       setFieldsNotice("Guardado");
       window.setTimeout(() => setFieldsNotice(""), 1600);
@@ -2833,7 +2834,7 @@ function ContactDetail({
               developments.find((development) => development.id === contactFields.developmentId)?.name ||
               "",
           }),
-      assignedAgentId: contactFields.assignedAgentId,
+      ...(contactFields.assignedAgentId !== (lead.assignedAgentId || "") ? { assignedAgentId: contactFields.assignedAgentId } : {}),
     });
   };
 
@@ -3792,25 +3793,19 @@ function ContactDetail({
           </Field>
 
           <Field label="Propietario del contacto">
-            {canAssignTeam ? (
-              <select
-                value={contactFields.assignedAgentId}
-                disabled={isSavingFields}
-                onChange={updateContactField("assignedAgentId")}
-                className="form-input disabled:cursor-not-allowed disabled:bg-cream-100 disabled:text-ink/50"
-              >
-                <option value="">Sin asignar</option>
-                {activeAgents.map((agent) => (
-                  <option key={agent.id} value={agent.id}>
-                    {agent.name || agent.email}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <div className="form-input flex items-center bg-cream-100 font-medium text-ink">
-                {lead.assignedAgentName || "Sin asignar"}
-              </div>
-            )}
+            <select
+              value={contactFields.assignedAgentId}
+              disabled={isSavingFields}
+              onChange={updateContactField("assignedAgentId")}
+              className="form-input disabled:cursor-not-allowed disabled:bg-cream-100 disabled:text-ink/50"
+            >
+              {canAssignTeam && <option value="">Sin asignar</option>}
+              {activeAgents.map((agent) => (
+                <option key={agent.id} value={agent.id}>
+                  {agent.name || agent.email}
+                </option>
+              ))}
+            </select>
           </Field>
         </div>
 
@@ -3831,7 +3826,7 @@ function ContactDetail({
 
         {!canAssignTeam && (
           <p className="mt-3 text-xs leading-relaxed text-ink/45">
-            Podés transferir este contacto desde la lista de contactos, con la acción Cambiar propietario.
+            Al transferirlo, el contacto pasa a la cartera del agente elegido y deja de aparecer en la tuya.
           </p>
         )}
       </form>
@@ -4126,7 +4121,6 @@ function ContactForm({
             value={form.assignedAgentId}
             onChange={update("assignedAgentId")}
             className="form-input"
-            disabled={!canAssignTeam}
           >
             {activeAgents.map((agent) => (
               <option key={agent.id} value={agent.id}>

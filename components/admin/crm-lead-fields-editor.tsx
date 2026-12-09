@@ -30,6 +30,8 @@ type CrmLeadFieldsEditorProps = {
   occupations?: { value: string; label: string }[];
   agents?: AgentOption[];
   canAssignOwner?: boolean;
+  canViewAllContacts?: boolean;
+  currentUserId?: string;
   canDelete?: boolean;
 };
 
@@ -52,6 +54,8 @@ export function CrmLeadFieldsEditor({
   occupations = [],
   agents = [],
   canAssignOwner = false,
+  canViewAllContacts = false,
+  currentUserId,
   canDelete = false,
 }: CrmLeadFieldsEditorProps) {
   const router = useRouter();
@@ -79,6 +83,7 @@ export function CrmLeadFieldsEditor({
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [copiedField, setCopiedField] = useState<"email" | "phone" | "">("");
+  const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isSavingStatus, setIsSavingStatus] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -125,6 +130,8 @@ export function CrmLeadFieldsEditor({
     developmentNameText?: string;
     assignedAgentId?: string;
   }) => {
+    if (isSaving) return false;
+    setIsSaving(true);
     setNotice("");
     setError("");
 
@@ -143,6 +150,11 @@ export function CrmLeadFieldsEditor({
         throw new Error(data?.error || "No se pudo guardar el cambio");
       }
 
+      if (!canViewAllContacts && payload.assignedAgentId && payload.assignedAgentId !== currentUserId) {
+        router.replace("/admin/crm");
+        router.refresh();
+        return true;
+      }
       setNotice("Guardado");
       startTransition(() => router.refresh());
       window.setTimeout(() => setNotice(""), 1800);
@@ -150,6 +162,8 @@ export function CrmLeadFieldsEditor({
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo guardar el cambio");
       return false;
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -213,6 +227,7 @@ export function CrmLeadFieldsEditor({
 
   return (
     <form
+      aria-label="Información del cliente"
       onSubmit={(event) => {
         event.preventDefault();
         void save({
@@ -241,7 +256,7 @@ export function CrmLeadFieldsEditor({
                   developments.find((development) => development.id === developmentId)?.name ||
                   developmentNameText,
               }),
-          assignedAgentId,
+          ...(canAssignOwner && assignedAgentId !== (lead.assignedAgentId || "") ? { assignedAgentId } : {}),
         });
       }}
       className="min-w-0 rounded-xl border border-ink/12 bg-white p-4"
@@ -250,9 +265,9 @@ export function CrmLeadFieldsEditor({
         <div>
           <h2 className="text-sm font-semibold text-ink">Información del cliente</h2>
         </div>
-        {(notice || isPending || isSavingStatus) && (
-          <span className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 text-xs font-medium text-emerald-800">
-            {isPending || isSavingStatus ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+        {(notice || isPending || isSaving || isSavingStatus) && (
+          <span role="status" className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 text-xs font-medium text-emerald-800">
+            {isPending || isSaving || isSavingStatus ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
             {isSavingStatus ? "Guardando estado" : notice || "Actualizando"}
           </span>
         )}
@@ -514,7 +529,7 @@ export function CrmLeadFieldsEditor({
               onChange={(event) => setAssignedAgentId(event.target.value)}
               className="h-9 w-full min-w-0 rounded-lg border border-ink/14 bg-white px-3 text-sm font-medium text-ink outline-none transition-colors focus:border-[#006b6b] focus:ring-2 focus:ring-[#006b6b]/15"
             >
-              <option value="">Sin asignar</option>
+              {canViewAllContacts && <option value="">Sin asignar</option>}
               {agents.map((agent) => (
                 <option key={agent.id} value={agent.id}>
                   {agent.name || agent.email}
@@ -529,18 +544,19 @@ export function CrmLeadFieldsEditor({
         </label>
       </div>
 
+      {!canViewAllContacts && canAssignOwner && <p className="mt-3 text-xs text-ink/60">Al transferirlo, el contacto pasa a la cartera del agente elegido y deja de aparecer en la tuya.</p>}
       {error && (
-        <p className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+        <p role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
           {error}
         </p>
       )}
 
       <button
         type="submit"
-        disabled={isPending}
+        disabled={isSaving || isPending}
         className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-ink px-4 text-sm font-medium text-bone transition-colors hover:bg-ink/90 disabled:cursor-not-allowed disabled:opacity-60"
       >
-        {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+        {isSaving || isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
         Guardar información
       </button>
 

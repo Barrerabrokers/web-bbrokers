@@ -75,7 +75,7 @@ export default async function CrmLeadDetailPage({ params: pendingparams, searchP
   const lead = await getCrmLeadById(params.id, { agentId: session.user.id, includeAll });
   if (!lead) notFound();
   const [activities, developments, agents, customDevelopments, templates, meetingLink, whatsappMessages, emailTrackings, occupations] = await Promise.all([
-    getCrmActivities([lead.id]), getDevelopments(), includeAll ? getAllAgents() : Promise.resolve([]), getCrmDataProperties("development"),
+    getCrmActivities([lead.id]), getDevelopments(), getAllAgents(), getCrmDataProperties("development"),
     getCrmEmailTemplates(),
     getMeetingLinkByAgent(session.user.id),
     listWhatsAppMessagesForLead(lead.id, `${lead.countryCode}${lead.phone}`, null).catch(() => []),
@@ -142,7 +142,7 @@ export default async function CrmLeadDetailPage({ params: pendingparams, searchP
           </section>
           <div id="contact-information" className="mt-3">
             <CrmLeadFieldsEditor occupations={occupations.filter(property => property.active).map(property => ({value: property.value, label: property.label}))} lead={lead} canDelete={includeAll} developments={developmentOptions}
-              agents={agents.filter((agent) => agent.active).map((agent) => ({ id: agent.id, name: agent.name, email: agent.email }))} canAssignOwner={includeAll} />
+              agents={agents.filter((agent) => agent.active && canManageListings(agent.role)).map((agent) => ({ id: agent.id, name: agent.name, email: agent.email }))} canAssignOwner canViewAllContacts={includeAll} currentUserId={session.user.id} />
 
             {includeAll && <details className="mt-3 rounded-xl bg-white p-4 ring-1 ring-ink/10">
               <summary className="cursor-pointer text-sm font-semibold text-ink">Historial de propietarios ({ownerHistory.length})</summary>

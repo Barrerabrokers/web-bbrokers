@@ -179,25 +179,25 @@ export async function POST(request: NextRequest) {
 
   const assignedAgentId = parsed.data.leaveUnassigned
     ? undefined
-    : canAssignTeam
-      ? parsed.data.assignedAgentId || session.user.id
-      : session.user.id;
+    : parsed.data.assignedAgentId || currentLead?.assignedAgentId || session.user.id;
 
-  const { lead, error } = await upsertCrmLead({
-    ownerActorId: session.user.id,
+  const { lead, error, errorStatus } = await upsertCrmLead({
     ...parsed.data,
+    ownerActorId: session.user.id,
+    writeAccess: { actorId: session.user.id, includeAll: canAssignTeam, requireExisting: Boolean(parsed.data.id) },
+    preserveOwner: Boolean(parsed.data.id) && parsed.data.assignedAgentId === undefined && !parsed.data.leaveUnassigned,
     id: parsed.data.id || undefined,
     email: parsed.data.email,
     countryCode: normalizeDialCode(parsed.data.countryCode),
     developmentId: parsed.data.developmentId || undefined,
     assignedAgentId,
-    createdBy: session.user.id,
+    createdBy: currentLead?.createdBy || session.user.id,
   });
 
   if (!lead) {
     return NextResponse.json(
       { error: error || "No se pudo guardar el lead" },
-      { status: 500 }
+      { status: errorStatus || 500 }
     );
   }
 
@@ -240,15 +240,9 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ error: "No podés editar este lead" }, { status: 403 });
   }
 
-  if (parsed.data.assignedAgentId !== undefined && !canAssignTeam) {
-    return NextResponse.json(
-      { error: "Solo administración puede cambiar el propietario del contacto" },
-      { status: 403 }
-    );
-  }
-
-  const { lead, error } = await upsertCrmLead({
+  const { lead, error, errorStatus } = await upsertCrmLead({
     ownerActorId: session.user.id,
+    writeAccess: { actorId: session.user.id, includeAll: canAssignTeam, requireExisting: true },
     preserveOwner: parsed.data.assignedAgentId === undefined,
     id: currentLead.id,
     dni: parsed.data.dni,
@@ -293,7 +287,7 @@ export async function PATCH(request: NextRequest) {
   if (!lead) {
     return NextResponse.json(
       { error: error || "No se pudo actualizar el lead" },
-      { status: 500 }
+      { status: errorStatus || 500 }
     );
   }
 
