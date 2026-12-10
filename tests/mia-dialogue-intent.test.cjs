@@ -50,6 +50,7 @@ test('factual questions still search sources; acknowledgements during a pause do
 });
 test('task and personal profile persist on lead with an idempotent key and no outbound tool',async()=>{
  const calls=[],tx=async(strings,...values)=>{const sql=strings.join('?');calls.push({sql,values});if(sql.includes('SELECT l.id,l.meta_properties'))return [{id:'lead',meta_properties:{}}];return [];};
+ tx.json=value=>JSON.stringify(value);
  const store=load('lib/mia-dialogue-store.ts');const memory=search.emptyAgentMemory();memory.personalFacts=intent.classifyMiaDialogue('Para tener depto en BsAs. Soy de Cba').facts;
  memory.deferredContact={active:true,requestedAt:at,requestedText:'Mañana por favor',confirmed:true,followUp:{day:'2026-12-10',scheduledAt:'2026-12-10T12:00:00.000Z',timeConfirmed:false,sourceInboundId:'pause',modifiedByInboundId:'current'}};
  await store.persistMiaDialogueState(tx,'conv','current',memory);

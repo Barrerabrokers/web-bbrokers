@@ -12,7 +12,7 @@ export async function persistMiaDialogueState(tx:any,conversationId:string,inbou
   const previous=lead.meta_properties?.mia_dialogue_profile_v1;
   if(!previous||Object.entries(profile).some(([key,value])=>previous[key]!==value)){
    const note=['MIA · Datos informados por el cliente',profile.objectiveLabel?'Objetivo: '+profile.objectiveLabel:'',profile.residence?'Residencia: '+profile.residence:'',profile.searchCity?'Busca en: '+profile.searchCity:'',profile.buyerOrigin==='interior'?'Comprador del interior: ofrecer proceso a distancia y visita virtual.':''].filter(Boolean).join('\n');
-   await tx`UPDATE crm_leads SET meta_properties=COALESCE(meta_properties,'{}'::jsonb)||${JSON.stringify({mia_dialogue_profile_v1:{...profile,evidence:facts.evidence,inboundId}})}::jsonb,notes=concat_ws(E'\n\n',NULLIF(notes,''),${note}::text),updated_at=NOW() WHERE id=${lead.id}`;
+   await tx`UPDATE crm_leads SET meta_properties=COALESCE(meta_properties,'{}'::jsonb)||${tx.json({mia_dialogue_profile_v1:{...profile,evidence:facts.evidence,inboundId}})},notes=concat_ws(E'\n\n',NULLIF(notes,''),${note}::text),updated_at=NOW() WHERE id=${lead.id}`;
   }
  }
  if(memory.deferredContact?.active&&follow?.modifiedByInboundId===inboundId){
