@@ -18,6 +18,20 @@ export async function writeAgentMemory(conversationId:string,scope:string,inboun
     ORDER BY m.created_at DESC,m.id DESC LIMIT 1`;
   if(latest?.id!==inboundId)return false;
   const validated=agentMemorySchema.parse(memory);
+  if(persistProfile&&validated.confirmedProject){
+   // Preserve the CRM's established origin; a new search zone never reassigns a lead.
+   const [lead]=await tx`SELECT l.id,l.development_id,d.name FROM crm_leads l
+     JOIN crm_whatsapp_conversations c ON c.lead_id=l.id LEFT JOIN developments d ON d.id=l.development_id
+     WHERE c.id=${conversationId} FOR UPDATE OF l`;
+   if(lead?.development_id&&lead.name)validated.confirmedProject={id:lead.development_id,name:lead.name};
+   else if(lead){
+    const projects=await tx`SELECT id,name FROM developments WHERE lower(btrim(name))=${validated.confirmedProject.name.trim().toLowerCase()} LIMIT 2`;
+    if(projects.length===1){
+     await tx`UPDATE crm_leads SET development_id=${projects[0].id},development_name_text=${projects[0].name},updated_at=NOW() WHERE id=${lead.id} AND development_id IS NULL`;
+     validated.confirmedProject={id:projects[0].id,name:projects[0].name};
+    }
+   }
+  }
   if(persistProfile)await persistMiaCommercialProfile(tx,conversationId,inboundId,validated.preferences,validated.pendingQuestions,validated.deliveryPreference);
   if(persistProfile&&validated.deferredContact){
     const [conversation]=await tx`SELECT lead_id FROM crm_whatsapp_conversations WHERE id=${conversationId}`;

@@ -72,31 +72,49 @@ export function sourceValidity(text: string, now = new Date(), confirmedLegacyEx
 /** Extract only complete, explicitly available rows. A nearby amount is never a unit's price. */
 export function verifiedSheetQuotes(table: MiaSourceTable, project: string, declaredCurrency?: 'USD', confirmedLegacyExpiry?: string): MiaVerifiedQuote[] {
   if (!sourceValidity(table.text,new Date(),confirmedLegacyExpiry)) return [];
-  const headerRow = table.rows.findIndex(row => row.some(c => /^(unidad|unit)(?:\s|\/|$)/.test(normal(c.value))) && row.some(c => /estado|status/.test(normal(c.value))));
+  const headerRow = table.rows.findIndex(row => row.some(c => /^(unidad|unit|designacion)(?:\s|\/|$)/.test(normal(c.value))) && row.some(c => /estado|status/.test(normal(c.value))));
   if (headerRow < 0) return [];
   const headers = table.rows[headerRow].map(cell => normal(cell.value));
+  // Some lists put currency/unit labels on a second header line (e.g. Alpha).
+  const currencyHeader=table.rows[headerRow+1]||[];
+  const columnCurrency=(index:number)=>explicitCurrency(headers[index]||'')||(/^(?:usd|ars|u\$s|us\$)$/i.test(String(currencyHeader[index]?.value||'').trim())?explicitCurrency(String(currencyHeader[index].value)):undefined);
   const find = (test: RegExp) => headers.findIndex(value => test.test(value));
-  const unit = find(/^(unidad|unit)(?:\s|\/|$)/), status = find(/estado|status/);
+  const unit = find(/^(unidad|unit|designacion)(?:\s|\/|$)/), status = find(/estado|status/);
   const price = headers.findIndex(value => /precio|price|valor unidad|^valor\s*(?:\/|$)/.test(value) && !/m[²2]|anticipo|cuota|down|installment/.test(value));
   if ([unit, status, price].some(index => index < 0)) return [];
   const floor = find(/^piso|^floor/), area = find(/propia\/unidad|total m|m[²2] totales|m[²2] propios/);
   const rooms = find(/^amb|rooms|tipologia|descripcion|description/), beds = find(/dormitorio|beds|bedrooms/), down = find(/anticipo|down payment/), monthly = find(/cuota|installment/), currencyCol = find(/^moneda|^currency/);
-  const months = Number(headers[monthly]?.match(/x\s*(\d+)/)?.[1] || table.text.match(/(?:\+\s*|y\s+)(\d{1,3})\s*(?:cuotas|installments)/i)?.[1]);
+  const months = Number(headers[monthly]?.match(/(?:x|cuotas?)\s*(\d+)/)?.[1] || table.text.match(/(?:\+\s*|y\s+)(\d{1,3})\s*(?:cuotas|installments)/i)?.[1]);
+  // Accept text amounts only when numeric cells prove the sheet's thousands separator.
+  const separators=[',','.'].filter(separator=>table.rows.slice(headerRow+1).some(row=>[price,down,monthly].some(col=>{
+    const cell=row[col],formatted=cell?.formatted?.trim();
+    return typeof cell?.value==='number'&&cell.value>=1000&&formatted&&formatted.includes(separator)&&
+      new RegExp('^\\d{1,3}(?:'+(separator==='.'?'\\.':',')+'\\d{3})+$').test(formatted)&&Number(formatted.split(separator).join(''))===cell.value;
+  })));
+  const monetary=(value:unknown)=>{
+    if(typeof value==='number')return positive(value);
+    if(typeof value!=='string')return undefined;
+    const text=value.trim();
+    if(/^\d+$/.test(text))return positive(Number(text));
+    if(separators.length!==1)return undefined;
+    const separator=separators[0];
+    return new RegExp('^\\d{1,3}(?:'+(separator==='.'?'\\.':',')+'\\d{3})+$').test(text)?positive(Number(text.split(separator).join(''))):undefined;
+  };
   const uncertainCurrency = /no especifica moneda|does not specify a currency/i.test(table.text);
   const adjustment = /\bCAC\b/i.test(table.text) ? (/pesificad|converted to pesos/i.test(table.text) ? 'Cuotas pesificadas al tipo de cambio de reserva y ajustadas por CAC; el importe es de referencia, no una cuota fija.' : 'Cuotas ajustadas por CAC; confirmar moneda y valor actualizado con el asesor.') : undefined;
   const quotes: MiaVerifiedQuote[] = table.rows.flatMap((row, index) => {
     if (index <= headerRow || !/^(?:disponible|libre|available)(?:\s|\/|$)/.test(normal(row[status]?.value))) return [];
-    const number = canonicalMiaUnit(row[unit]?.value), amount = positive(row[price]?.value);
+    const number = canonicalMiaUnit(row[unit]?.value), amount = monetary(row[price]?.value);
     const currencyText = String(row[currencyCol]?.value || '') || String(row[price]?.formatted || '') + ' ' + headers[price];
     const contradictsDeclaration = declaredCurrency && /\bars\b|pesos|euros|\beur\b/i.test(normal(currencyText));
-    const money = contradictsDeclaration ? undefined : uncertainCurrency && !declaredCurrency ? undefined : explicitCurrency(currencyText) || declaredCurrency;
+    const money = contradictsDeclaration ? undefined : uncertainCurrency && !declaredCurrency ? undefined : explicitCurrency(currencyText) || columnCurrency(price) || declaredCurrency;
     if (!number || /local|cochera|garage|oficina|office|^-$/.test(normal(number)) || !amount || !money) return [];
-    const advance = positive(row[down]?.value), installment = positive(row[monthly]?.value);
-    const planCurrency = explicitCurrency(String(row[monthly]?.formatted || '') + ' ' + headers[monthly]) || declaredCurrency;
-    const advanceCurrency = explicitCurrency(String(row[down]?.formatted || '') + ' ' + headers[down]) || declaredCurrency;
+    const advance = monetary(row[down]?.value), installment = monetary(row[monthly]?.value);
+    const planCurrency = explicitCurrency(String(row[monthly]?.formatted || '') + ' ' + headers[monthly]) || columnCurrency(monthly) || declaredCurrency;
+    const advanceCurrency = explicitCurrency(String(row[down]?.formatted || '') + ' ' + headers[down]) || columnCurrency(down) || declaredCurrency;
     const consistentPlan = planCurrency === money && advanceCurrency === money && advance && installment && Number.isInteger(months) && months > 0 && months <= 120 && advance < amount && Math.abs(amount - advance - installment * months) <= months * .51 + 1;
     return [{ token: quoteToken(table.url, index + 1), project, unit: number, floor: floor >= 0 ? String(row[floor]?.value ?? '') : undefined,
-      rooms: rooms >= 0 ? Number(normal(row[rooms]?.value).match(/^[123]\b/)?.[0] || (/mono|studio/.test(normal(row[rooms]?.value)) ? 1 : 0)) || undefined : /studio|mono/.test(normal(row[beds]?.value)) ? 1 : undefined,
+      rooms: rooms >= 0 ? Number(normal(row[rooms]?.value).match(/^[123]\b/)?.[0] || (/mono|studio/.test(normal(row[rooms]?.value)) ? 1 : 0)) || undefined : /studio|mono/.test(normal(row[beds]?.value)) ? 1 : /^\d$/.test(normal(row[beds]?.value)) ? Number(row[beds].value)+1 : undefined,
       area: area >= 0 && positive(row[area]?.value) ? `${row[area].value} m² (${String(table.rows[headerRow][area].value).trim()})` : undefined,
       price: amount, currency: money, ...(consistentPlan ? { down: advance, months, installment, adjustment } : {}), source: table.url, row: index + 1, readAt: new Date().toISOString() }];
   });

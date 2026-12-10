@@ -46,7 +46,7 @@ export function preserveMiaPreferences(plan:AgentPlan,memory:AgentMemory,text:st
  if(p.financing===null&&!/no necesito financiacion|sin financiacion|pago (?:al )?contado/.test(clean))p.financing=memory.preferences.financing;
 
  const purposes=[...clean.matchAll(/\bpara (vivir|invertir|inversion|rentar|obtener renta|airbnb|alquiler temporario)\b/g)].filter(m=>!/(?:no|no es|no lo quiero)\s*$/.test(clean.slice(Math.max(0,m.index!-25),m.index)));
- const explicitPurpose=purposes.at(-1)?.[1];
+ const explicitPurpose=purposes.at(-1)?.[1]||clean.match(/^(?:para )?(vivir|invertir|inversion|rentar|airbnb|alquiler temporario)$/)?.[1];
  if(explicitPurpose)p.purpose=explicitPurpose==='vivir'?'living':['airbnb','alquiler temporario'].includes(explicitPurpose)?'temporary_rental':'investment';
  for(const key of ['total','down','monthly'] as const){
   const field=key==='total'?'presupuesto|precio total':key==='down'?'anticipo':'cuota';
