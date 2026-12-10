@@ -62,6 +62,6 @@ test('task and personal profile persist on lead with an idempotent key and no ou
 
 test('a failed persistence cannot claim a pause or follow-up was saved',async()=>{
  const memory=search.emptyAgentMemory();memory.form={name:'Juan Ejemplo'};
- const api=engine({'@/lib/mia-agent-memory':{readAgentMemory:async()=>memory,writeAgentMemory:async()=>false},'@/lib/mia-form-store':{loadMiaLeadForm:async()=>null},'@/lib/mia-learnings':{miaLearningProfile:()=>({}),readMiaLearnings:async()=>({rules:[],examples:[]})}});
+ const api=engine({'@/lib/mia-agent-memory':{readAgentMemory:async()=>memory,writeAgentMemory:async()=>false},'@/lib/database-pool':{getSharedDatabase:()=>async()=>[],releaseSharedDatabase:async()=>{}},'@/lib/mia-learnings':{miaLearningProfile:()=>({}),readMiaLearnings:async()=>({rules:[],examples:[]})}});
  await assert.rejects(()=>api.runMiaValueFirst([{id:'pause',direction:'inbound',content:'Mañana por favor',createdAt:at}],{},'',{conversationId:'conv',scope:'public'}),/No se pudo guardar/);
 });

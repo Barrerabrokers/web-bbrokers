@@ -31,8 +31,8 @@ test('exact sequence survives provider failure and a memory serialize/reload at 
  memory=search.agentMemorySchema.parse(JSON.parse(JSON.stringify(result.memory)));replies.push(result.reply);messages.push({direction:'outbound',content:result.reply});
  assert.equal((result.reply.match(/\?/g)||[]).length,1);assert.doesNotMatch(result.reply,/Hola Casa,|Necesito confirmar a qué desarrollo|Seguimos desde lo que ya me contaste/);
  }
- assert.match(replies[0],/^Hola Casa Ejemplo,/);assert.doesNotMatch(replies[0],/80.000|1-2 meses/);
- assert.match(replies[1],/vivir o para invertir/);assert.match(replies[2],/80.000.*4.000.*54.000.*2.800/s);assert.match(replies[2],/supera ambos/);
+ assert.match(replies[0],/^Hola Casa Ejemplo,/);assert.doesNotMatch(replies[0],/80.000/);assert.match(replies[0],/1-2 meses/);
+ assert.match(replies[1],/unidad 203/);assert.match(replies[2],/80.000.*4.000.*54.000.*2.800/s);assert.match(replies[2],/supera ambos/);
  assert.match(replies[3],/Cañitas.*54.000.*2.800/s);assert.equal(memory.confirmedProject.name,alpha.name);assert.equal(memory.preferences.projects.length,0);
  const recovered=formApi.recoverMiaForm(memory,[],{project:alpha.name},[alpha,near]);assert.equal(recovered.preferences.projects.length,0);assert.equal(recovered.preferences.neighborhoods[0],'Las Cañitas');
 });
@@ -46,7 +46,7 @@ test('missing financing never turns ad copy or the customer budget into a verifi
  const result=await engine([alpha],[]).runMiaValueFirst([{direction:'inbound',content:'Invertir'}],{},'',{memory,persistProfile:false});assert.match(result.reply,/No tengo el plan de pago vigente/);assert.doesNotMatch(result.reply,/54.000|80.000/);
 });
 test('unknown name is requested once; a neighborhood reply is not learned as a name',async()=>{
- const first=await engine().runMiaValueFirst([{direction:'inbound',content:'Hola'}],{},'',{persistProfile:false});assert.match(first.reply,/Cómo te llamo/);
+ const first=await engine().runMiaValueFirst([{direction:'inbound',content:'Hola'}],{},'',{persistProfile:false});assert.match(first.reply,/Para qué estás buscando/);
  const second=await engine().runMiaValueFirst([{direction:'outbound',content:first.reply},{direction:'inbound',content:'Si tiene algo en cañitas'}],{},'',{memory:first.memory,persistProfile:false});assert.doesNotMatch(second.reply,/Cómo te llamo/);assert.equal(second.memory.form?.name,undefined);assert.match(second.reply,/Cañitas/);
 });
 test('neighborhood aliases, broader Palermo, and negation are deterministic',()=>{

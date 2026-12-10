@@ -25,7 +25,7 @@ Estilo: español rioplatense, cálido, profesional. Normalmente 2 a 5 frases bre
 export function requestsHuman(text: string) {
   if (/\bno\s+(?:quiero|necesito|prefiero|me llam|llam)/i.test(text)) return false;
   if (/^(?:una )?llamada[.!?]*$/i.test(text.trim()) || /\b(?:que me llam[eé]|llamame|ll[aá]menme|me llamen)\b/i.test(text)) return true;
-  return /\b(?:quiero|necesito|prefiero|pod[eé]s|puedo|puede|quier[o]?\s+que)\b[\s\S]{0,60}\b(?:asesor|agente|persona|humano|hablar con|me llamen|llamarme)\b/i.test(text) || /^(?:asesor|agente|persona|humano|hablar con (?:un|una) (?:asesor|persona))\s*[.!?]*$/i.test(text.trim());
+  return /\b(?:quiero|necesito|prefiero|pod[eé]s|puedo|puede|quier[o]?\s+que)\b[\s\S]{0,60}\b(?:asesor|agente|persona|humano|hablar con|me llamen|llamarme)\b/i.test(text) || /^(?:asesor|agente|persona|humano|hablar con (?:(?:un|una) )?(?:asesor|persona))\s*[.!?]*$/i.test(text.trim());
 }
 
 export function salesNextStep(text: string): "reservation" | "meeting" | "proposal" | undefined {

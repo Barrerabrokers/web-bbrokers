@@ -20,8 +20,9 @@ export function selectWhatsAppSender(sourceId: string | undefined, primary: { to
   return { phoneNumberId, token: token.trim() };
 }
 
-export async function deliverWhatsAppText(sender: { token: string; phoneNumberId: string }, phone: string, text: string, version = "v23.0") {
+export async function deliverWhatsAppText(sender: { token: string; phoneNumberId: string }, phone: string, text: string, version = "v23.0", buttons?: {id:string;title:string}[]) {
   if (!/^v\d+\.\d+$/.test(version)) throw new Error("La versión de la API de WhatsApp no está configurada correctamente.");
+  if(buttons&&(buttons.length<1||buttons.length>3||text.length>1024||buttons.some(b=>!b.id||!b.title||b.title.length>20)))throw new Error('Botones de WhatsApp inválidos.');
   // Meta's test-recipient list uses Argentina's +54 format, while inbound wa_id includes 9.
   // Keep the canonical contact unchanged and never apply this test-only mapping in production.
   const recipient = sender.phoneNumberId === WHATSAPP_TEST_PHONE_ID && /^549\d{10}$/.test(phone)
@@ -31,7 +32,7 @@ export async function deliverWhatsAppText(sender: { token: string; phoneNumberId
     response = await fetch(`https://graph.facebook.com/${version}/${sender.phoneNumberId}/messages`, {
       method: "POST", redirect: "error", signal: AbortSignal.timeout(20000),
       headers: { Authorization: `Bearer ${sender.token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to: recipient, type: "text", text: { preview_url: false, body: text } }),
+      body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to: recipient, ...(buttons?{type:"interactive",interactive:{type:"button",body:{text},action:{buttons:buttons.map(reply=>({type:"reply",reply}))}}}:{type: "text", text: { preview_url: false, body: text }}) }),
     });
   } catch { throw new Error("No se pudo confirmar el envío con Meta. Revisá el teléfono antes de reintentar para evitar duplicados."); }
   const result = await response.json().catch(() => null);

@@ -1,3 +1,5 @@
+import { recordMiaEntryIntention } from '@/lib/mia-entry-intention';
+import { miaEntryButtonText } from '@/lib/mia-entry-opening';
 import { WhatsAppRegistrationError } from '@/lib/whatsapp-send';
 import { waitForWhatsAppReplyDelay, WHATSAPP_REPLY_DELAY_MS } from '@/lib/whatsapp-reply-delay';
 import { finishMiaPublicHandoff } from '@/lib/mia-reset-runtime';
@@ -47,11 +49,12 @@ export async function POST(request: NextRequest) {
       const names = new Map<string, string>((value.contacts || []).map((contact: any): [string, string] => [String(contact.wa_id || ""), String(contact.profile?.name || "")]));
       for (const message of value.messages || []) {
         if (!message.id || !message.from || ['reaction','system'].includes(message.type)) continue;
-        const content = whatsAppInboundContent(message) || message.button?.text || message.interactive?.button_reply?.title || message.interactive?.list_reply?.title || message.image?.caption || message.video?.caption || message.document?.caption || ({audio:'[El cliente envió un audio sin transcripción]',image:'[El cliente envió una imagen]',video:'[El cliente envió un video]',document:'[El cliente envió un documento]',sticker:'[El cliente envió un sticker]',location:'[El cliente compartió una ubicación]',contacts:'[El cliente compartió un contacto]'} as Record<string,string>)[message.type];
+        const content = miaEntryButtonText(message.interactive?.button_reply?.id) || whatsAppInboundContent(message) || message.button?.text || message.interactive?.button_reply?.title || message.interactive?.list_reply?.title || message.image?.caption || message.video?.caption || message.document?.caption || ({audio:'[El cliente envió un audio sin transcripción]',image:'[El cliente envió una imagen]',video:'[El cliente envió un video]',document:'[El cliente envió un documento]',sticker:'[El cliente envió un sticker]',location:'[El cliente compartió una ubicación]',contacts:'[El cliente compartió un contacto]'} as Record<string,string>)[message.type];
         if (!content) continue;
         const conversation = await ensureWhatsAppContact(message.from, names.get(message.from) || "", value.metadata?.phone_number_id, content);
         if (!conversation) continue;
         const inserted = await saveWhatsAppMessage({ conversationId: conversation.id, whatsappMessageId: message.id, direction: "inbound", senderType: "customer", content });
+        if (inserted) await recordMiaEntryIntention(conversation.id,message.id,content);
         if (inserted && conversation.leadId) await createCrmActivity({ leadId: conversation.leadId, type: "whatsapp", title: `Respuesta por WhatsApp de ${conversation.contactName || conversation.phone}`, body: content, scheduledAt: new Date(Number(message.timestamp || 0) * 1000 || Date.now()).toISOString(), externalSource: "whatsapp_inbound", externalId: message.id });
         if (!inserted || conversation.businessPhoneNumberId !== firstContactWhatsAppPhoneId() || !conversation.aiEnabled || conversation.status === "closed") continue;
         const receivedAt=Date.now();

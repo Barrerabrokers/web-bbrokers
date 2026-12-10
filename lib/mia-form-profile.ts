@@ -6,7 +6,7 @@ import type { MiaOpportunity } from '@/lib/mia-opportunities';
 export async function loadMiaLeadForm(conversationId:string):Promise<FormContext>{
  const sql=getSharedDatabase();
  try{
-  const [lead]=await sql`SELECT l.first_name,l.last_name,l.email,l.phone,l.meta_properties,l.development_id,d.name AS project
+  const [lead]=await sql`SELECT l.first_name,l.last_name,l.email,l.phone,l.meta_properties,l.source,l.development_id,l.development_name_text,COALESCE(d.name,l.development_name_text) AS project
     FROM crm_whatsapp_conversations c JOIN crm_leads l ON l.id=c.lead_id
     LEFT JOIN developments d ON d.id=l.development_id WHERE c.id=${conversationId}`;
   if(!lead)return {};
@@ -22,8 +22,11 @@ export function miaLeadForm(lead:Record<string,any>):FormContext {
  for(const key of ['meta_form_submissions','whatsapp_form_submissions'])try{const data=typeof props[key]==='string'?JSON.parse(props[key]):props[key];if(Array.isArray(data))submissions.push(...data);}catch{}
  submissions.sort((a,b)=>String(a.createdTime||'').localeCompare(String(b.createdTime||'')));
  for(const item of submissions)form={...form,...fields(item.fields||{}),...extractWhatsAppForm(item.rawText||'')};
+ for(const [target,source] of Object.entries({name:'nombre_completo',apartment:'tipologia',project:'desarrollo',neighborhood:'barrio',timeline:'plazo',budget:'presupuesto',objective:'intencion'})){
+  const value=props[source];if(typeof value==='string'&&value.trim()&&!(form as any)[target])(form as any)[target]=value.trim();
+ }
  const fallback=[lead.first_name,lead.last_name].filter(Boolean).join(' ');
- return {...form,nameFromForm:!!form.name,name:form.name||miaClearName(fallback),email:form.email||lead.email||undefined,phone:form.phone||lead.phone||undefined,
+ return {...form,hasFormData:props.tiene_datos_formulario===false?false:props.tiene_datos_formulario===true||submissions.length>0||Object.keys(form).some(key=>key!=='objective'),origin:lead.source||undefined,nameFromForm:!!form.name,name:form.name||miaClearName(fallback),email:form.email||lead.email||undefined,phone:form.phone||lead.phone||undefined,
   project:lead.project||form.project,developmentId:lead.development_id||undefined};
 }
 export function miaClearName(value?:string){
@@ -33,6 +36,8 @@ export function miaClearName(value?:string){
 export function recoverMiaForm(memory:AgentMemory,messages:{direction:string;content:string}[],crm:FormContext,catalog:MiaOpportunity[]):AgentMemory{
  const knownCrm=Object.fromEntries(Object.entries(crm).filter(([,v])=>typeof v==='string'&&v.trim()));
  const form={...memory.form,...knownCrm,...extractConversationForms(messages)};
+ if(crm.hasFormData!==undefined)form.hasFormData=crm.hasFormData;
+ if(Object.keys(extractConversationForms(messages)).length)form.hasFormData=true;
  const submitted=extractConversationForms(messages);
  if(submitted.name)form.nameFromForm=true;
  else if(crm.nameFromForm&&crm.name){form.name=crm.name;form.nameFromForm=true;}
@@ -45,6 +50,7 @@ export function recoverMiaForm(memory:AgentMemory,messages:{direction:string;con
  const neighborhoods=Array.from(new Set(catalog.map(p=>p.neighborhood))).filter(n=>(' '+scope+' ').includes(' '+normalizeMiaSearch(n)+' '));
  if(!form.neighborhood&&neighborhoods.length===1)form.neighborhood=neighborhoods[0];
  if(!form.project&&explicit.length===1)form.project=explicit[0].name;
+ if(!form.neighborhood&&explicit.length===1)form.neighborhood=explicit[0].neighborhood;
  const preferences={...memory.preferences};
  if(!memory.projectSelection&&!memory.searchNeighborhood&&!preferences.projects.length&&explicit.length===1)preferences.projects=[explicit[0].name];
  if(!memory.projectSelection&&!memory.searchNeighborhood&&!preferences.neighborhoods.length&&neighborhoods.length===1)preferences.neighborhoods=neighborhoods;

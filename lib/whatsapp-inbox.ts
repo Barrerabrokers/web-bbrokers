@@ -1,3 +1,4 @@
+import { miaOpeningButtons } from '@/lib/mia-entry-opening';
 import { assertWhatsAppRegistered, recordWhatsAppRegistrationFailure } from '@/lib/whatsapp-registration';
 import { recordMiaSalesWhatsAppInteraction } from "@/lib/mia-sales-interactions";
 import { getMiaAccess, miaAccessAllows } from '@/lib/mia-access';
@@ -394,7 +395,7 @@ export async function sendWhatsAppText(phone: string, text: string, businessPhon
   const sender = selectWhatsAppSender(businessPhoneNumberId, { token, phoneNumberId }, process.env.WHATSAPP_TEST_ACCESS_TOKEN);
   const version=process.env.WHATSAPP_GRAPH_VERSION || "v23.0";
   await assertWhatsAppRegistered(sender,version);
-  try{return await deliverWhatsAppText(sender,phone,text,version);}
+  try{return await deliverWhatsAppText(sender,phone,text,version,senderType==='ai'?miaOpeningButtons(text):undefined);}
   catch(error){await recordWhatsAppRegistrationFailure(error,phone,text,senderType);throw error;}
 }
 

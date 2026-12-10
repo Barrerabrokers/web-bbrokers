@@ -10,7 +10,7 @@ export function validateMiaSalesReply(text: string): string {
     throw Error('MIA reply exceeds three brief lines or one question');
   if (/\b(?:te (?:la |lo )?(?:dej[eé]|dejo|tengo)|ya (?:est[aá]|qued[oó]))[^.!?\n]{0,45}(?:pre.?reservad|agendad|reservad|disponible para visitar)|\b(?:reserva|prerreserva) (?:confirmada|registrada)|\b(?:ya (?:avis[eé]|envi[eé]|agend[eé])|anticipo reembolsable)\b/i.test(prose))
     throw Error('MIA claimed an action without a tool result');
-  return reply;
+  return /Gracias por completar el formulario\./.test(reply)?reply.split('\n').join('\n\n'):reply;
 }
 
 export function renderMiaSalesQuote(q: MiaVerifiedQuote, mode: 'offer' | 'financing' = 'offer') {

@@ -1,4 +1,4 @@
-export type FormContext = { developmentId?: string; nameFromForm?: boolean; name?: string; email?: string; apartment?: string; budget?: string; purchase?: string; timeline?: string; confirmation?: string; phone?: string; objective?: string; project?: string; neighborhood?: string };
+export type FormContext = { hasFormData?: boolean; origin?: string; developmentId?: string; nameFromForm?: boolean; name?: string; email?: string; apartment?: string; budget?: string; purchase?: string; timeline?: string; confirmation?: string; phone?: string; objective?: string; project?: string; neighborhood?: string };
 const LABELS = [
   ['project', '(?:proyecto(?: / barrio que vio en el anuncio)?|desarrollo)'],
   ['neighborhood', '(?:barrio(?: del anuncio)?)'],
