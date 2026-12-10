@@ -1,3 +1,5 @@
+import { assertWhatsAppRegistered, recordWhatsAppRegistrationFailure } from '@/lib/whatsapp-registration';
+import { checkWhatsAppRegistrationError } from '@/lib/whatsapp-send';
 import {getSharedDatabase,releaseSharedDatabase} from '@/lib/database-pool';
 import {firstContactWhatsAppPhoneId} from '@/lib/whatsapp-inbox-scope';
 import {getWhatsAppConversation,listWhatsAppMessages,sendWhatsAppText,saveWhatsAppMessage} from '@/lib/whatsapp-inbox';
@@ -59,8 +61,9 @@ async function processReactivationTemplates(sql: ReturnType<typeof getSharedData
   if(!['text','template'].includes(eligibility)||history.at(-1)?.id!==job.last_message_id){await sql`UPDATE crm_whatsapp_reactivation SET state='skipped',error_code='conversation_changed' WHERE conversation_id=${c.id}`;continue;}
   const [claim]=await sql`UPDATE crm_whatsapp_reactivation SET state='review' WHERE conversation_id=${c.id} AND state='needs_template' RETURNING conversation_id`;if(!claim)continue;
   sending=true;const name=c.contactName.split(/\s+/)[0].slice(0,80)||'¿cómo estás?';
+  await assertWhatsAppRegistered({phoneNumberId:firstContactWhatsAppPhoneId(),token:token!},version);
   const response=await fetch(`https://graph.facebook.com/${version}/${firstContactWhatsAppPhoneId()}/messages`,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({messaging_product:'whatsapp',to:c.phone,type:'template',template:{name:template.name,language:{code:template.language},components:[{type:'body',parameters:[{type:'text',text:name},{type:'text',text:job.template_topic}]}]}}),signal:AbortSignal.timeout(20000)});
-  const result=await response.json();const id=result.messages?.[0]?.id;if(!response.ok||!id)throw new Error('Template delivery not confirmed');
+  const result=await response.json();if(!response.ok){try{checkWhatsAppRegistrationError(firstContactWhatsAppPhoneId(),result);}catch(error){await recordWhatsAppRegistrationFailure(error,c.phone,`Hola ${name}, somos Barrera Brokers. Retomamos tu consulta sobre ${job.template_topic}. ¿Te gustaría que continuemos asesorándote por acá? Si preferís no recibir mensajes, avisános.`);throw error;}}const id=result.messages?.[0]?.id;if(!response.ok||!id)throw new Error('Template delivery not confirmed');
   const text=`Hola ${name}, somos Barrera Brokers. Retomamos tu consulta sobre ${job.template_topic}. ¿Te gustaría que continuemos asesorándote por acá? Si preferís no recibir mensajes, avisános.`;
   await saveWhatsAppMessage({conversationId:c.id,whatsappMessageId:id,direction:'outbound',senderType:'ai',content:text});
   await sql.begin(async tx=>{await tx`UPDATE crm_whatsapp_reactivation SET state='sent',error_code=NULL,whatsapp_message_id=${id},sent_at=NOW() WHERE conversation_id=${c.id}`;await tx`UPDATE crm_whatsapp_conversations SET ai_enabled=TRUE,ai_assist_assigned=TRUE,updated_at=NOW() WHERE id=${c.id}`;});sent++;

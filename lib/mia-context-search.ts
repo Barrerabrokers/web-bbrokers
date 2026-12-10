@@ -50,9 +50,9 @@ export async function miaNeighborhoodOptions(catalog:MiaOpportunity[],memory:Age
  }
  const sources=await Promise.all(matches.map(async project=>({project,...await loadMiaFinancingQuotes(project)})));
  const prefs={...memory.preferences,projects:[],neighborhoods:[]};
- const quotes=searchAgentQuotes(sources.flatMap(s=>s.quotes),{...prefs,financing:true});
+ const quotes=searchAgentQuotes(sources.flatMap(s=>s.quotes).filter(q=>q.rooms&&q.rooms>0),{...prefs,financing:true});
  const q=quotes[0];
  if(!q)return `En ${zone} figura ${matches[0].name}, pero no tengo una unidad con financiación verificada que cumpla tus criterios ahora, te lo confirmo. ¿Querés que un asesor revise esa disponibilidad?`;
  memory.lastOffered=[{key:normalizeMiaSearch(q.project)+':'+normalizeMiaSearch(q.unit),project:q.project,unit:q.unit}];
- return `En ${zone}: ${q.project}, unidad ${q.unit}${q.rooms?' de '+q.rooms+' ambientes':''}, anticipo ${q.currency} ${money(q.down!)} + ${q.months} cuotas de ${q.currency} ${money(q.installment!)}${q.adjustment?' ('+q.adjustment+')':''}.\n¿Querés revisar esta opción?`;
+ return `En ${zone}: ${q.project}, unidad ${q.unit}${q.rooms?' de '+q.rooms+(q.rooms===1?' ambiente':' ambientes'):''}, anticipo ${q.currency} ${money(q.down!)} + ${q.months} cuotas de ${q.currency} ${money(q.installment!)}${q.adjustment?' ('+q.adjustment+')':''}.\n¿Querés revisar esta opción?`;
 }

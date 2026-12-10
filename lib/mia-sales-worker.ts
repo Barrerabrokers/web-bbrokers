@@ -1,3 +1,5 @@
+import { assertWhatsAppRegistered, recordWhatsAppRegistrationFailure } from '@/lib/whatsapp-registration';
+import { checkWhatsAppRegistrationError } from '@/lib/whatsapp-send';
 import { reconcileMiaLeadStatuses } from './mia-lead-status';
 import { reconcileMiaSalesFollowup,miaSundayDispatchOpen } from './mia-sales-followup';
 import { reconcileWhatsAppDelivery } from './whatsapp-delivery';
@@ -95,11 +97,12 @@ export async function deliverWhatsApp(sql:any,lead:any,config:any,job:any){
  const token=await claimWhatsAppHumanSend(id,config.agent_id);
  try{
   let providerId:string,content=job.content;
-  if(textWindow)providerId=await sendWhatsAppText(conversation.phone,content,firstContactWhatsAppPhoneId());
+  if(textWindow)providerId=await sendWhatsAppText(conversation.phone,content,firstContactWhatsAppPhoneId(),'ai');
   else{
    const credentials=await channelCredentials(),name=String(lead.first_name||'').split(/\s+/)[0].slice(0,80)||'¿cómo estás?',topic=String(job.analysisTopic||lead.development_name_text||'tu búsqueda de una propiedad').replace(/[\r\n]/g,' ').slice(0,150);
+   await assertWhatsAppRegistered({phoneNumberId:firstContactWhatsAppPhoneId(),token:credentials.token!},credentials.version);
    const response=await fetch(`https://graph.facebook.com/${credentials.version}/${firstContactWhatsAppPhoneId()}/messages`,{method:'POST',headers:{Authorization:`Bearer ${credentials.token}`,'Content-Type':'application/json'},body:JSON.stringify({messaging_product:'whatsapp',to:conversation.phone,type:'template',template:{name:template!.name,language:{code:template!.language},components:[{type:'body',parameters:[{type:'text',text:name},{type:'text',text:topic}]}]}}),signal:AbortSignal.timeout(20000)});
-   const result=await response.json();if(!response.ok||!result.messages?.[0]?.id)throw Error('Meta no confirmó el envío. Revisar antes de reintentar.');providerId=result.messages[0].id;
+   const result=await response.json();if(!response.ok){try{checkWhatsAppRegistrationError(firstContactWhatsAppPhoneId(),result);}catch(error){await recordWhatsAppRegistrationFailure(error,conversation.phone,template!.body.replaceAll('{{1}}',name).replaceAll('{{2}}',topic));throw error;}}if(!response.ok||!result.messages?.[0]?.id)throw Error('Meta no confirmó el envío. Revisar antes de reintentar.');providerId=result.messages[0].id;
    content=template!.body.replaceAll('{{1}}',name).replaceAll('{{2}}',topic);
   }
   await sql`UPDATE crm_mia_sales_jobs SET provider_id=${providerId},content=${content} WHERE id=${job.id}`;

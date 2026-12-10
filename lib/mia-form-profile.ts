@@ -46,8 +46,8 @@ export function recoverMiaForm(memory:AgentMemory,messages:{direction:string;con
  if(!form.neighborhood&&neighborhoods.length===1)form.neighborhood=neighborhoods[0];
  if(!form.project&&explicit.length===1)form.project=explicit[0].name;
  const preferences={...memory.preferences};
- if(!memory.searchNeighborhood&&!preferences.projects.length&&explicit.length===1)preferences.projects=[explicit[0].name];
- if(!memory.searchNeighborhood&&!preferences.neighborhoods.length&&neighborhoods.length===1)preferences.neighborhoods=neighborhoods;
+ if(!memory.projectSelection&&!memory.searchNeighborhood&&!preferences.projects.length&&explicit.length===1)preferences.projects=[explicit[0].name];
+ if(!memory.projectSelection&&!memory.searchNeighborhood&&!preferences.neighborhoods.length&&neighborhoods.length===1)preferences.neighborhoods=neighborhoods;
  const goal=normalizeMiaSearch(form.objective||'');
  if(!preferences.purpose&&goal)preferences.purpose=/vivir|vivienda|uso personal/.test(goal)?'living':/temporari|airbnb/.test(goal)?'temporary_rental':/renta|alquiler|ingresos|inver|valoriza/.test(goal)?'investment':null;
  if(!preferences.total&&form.budget&&!/anticipo|cuota|mensual/i.test(form.budget)&&/USD|d[oó]lares/i.test(form.budget)){
@@ -68,7 +68,7 @@ export function recoverMiaForm(memory:AgentMemory,messages:{direction:string;con
  if(!preferences.monthly)preferences.monthly=amount('cuotas?');
  if(preferences.down||preferences.monthly)preferences.financing=true;
  const rooms=normalizeMiaSearch(form.apartment||'').match(/\b([123]|un|uno|dos|tres)\s*amb/)?.[1];if(rooms&&!preferences.rooms.length)preferences.rooms=[({un:1,uno:1,dos:2,tres:3} as Record<string,number>)[rooms]||Number(rooms)];
- const confirmedProject=crm.developmentId&&crm.project?{id:crm.developmentId,name:crm.project}:memory.confirmedProject||(explicit.length===1?{name:explicit[0].name}:undefined);
+ const confirmedProject=memory.projectSelection ? memory.confirmedProject : crm.developmentId&&crm.project?{id:crm.developmentId,name:crm.project}:memory.confirmedProject||(explicit.length===1?{name:explicit[0].name}:undefined);
  return {...memory,form,preferences,confirmedProject};
 }
 export function miaPersonalizedOpening(form:FormContext){

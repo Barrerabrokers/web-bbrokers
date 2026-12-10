@@ -2,7 +2,7 @@ import { persistMiaDialogueState } from '@/lib/mia-dialogue-store';
 import { randomUUID } from 'crypto';
 import { persistMiaCommercialProfile } from '@/lib/mia-commercial-profile';
 import { getSharedDatabase, releaseSharedDatabase } from '@/lib/database-pool';
-import { agentMemorySchema, emptyAgentMemory, type AgentMemory } from '@/lib/mia-agent-search';
+import { agentMemorySchema, normalizeMiaSearch, emptyAgentMemory, type AgentMemory } from '@/lib/mia-agent-search';
 export async function readAgentMemory(conversationId:string,scope:string):Promise<AgentMemory>{
  const sql=getSharedDatabase();try{
   const [row]=await sql`SELECT value FROM crm_whatsapp_agent_settings WHERE key=${'mia-agent-memory-v1:'+conversationId}`;
@@ -19,17 +19,25 @@ export async function writeAgentMemory(conversationId:string,scope:string,inboun
     ORDER BY m.created_at DESC,m.id DESC LIMIT 1`;
   if(latest?.id!==inboundId)return false;
   const validated=agentMemorySchema.parse(memory);
-  if(persistProfile&&validated.confirmedProject){
-   // Preserve the CRM's established origin; a new search zone never reassigns a lead.
+  if(persistProfile&&(validated.confirmedProject||validated.projectSelection==='cleared')){
    const [lead]=await tx`SELECT l.id,l.development_id,d.name FROM crm_leads l
      JOIN crm_whatsapp_conversations c ON c.lead_id=l.id LEFT JOIN developments d ON d.id=l.development_id
      WHERE c.id=${conversationId} FOR UPDATE OF l`;
-   if(lead?.development_id&&lead.name)validated.confirmedProject={id:lead.development_id,name:lead.name};
-   else if(lead){
-    const projects=await tx`SELECT id,name FROM developments WHERE lower(btrim(name))=${validated.confirmedProject.name.trim().toLowerCase()} LIMIT 2`;
-    if(projects.length===1){
-     await tx`UPDATE crm_leads SET development_id=${projects[0].id},development_name_text=${projects[0].name},updated_at=NOW() WHERE id=${lead.id} AND development_id IS NULL`;
-     validated.confirmedProject={id:projects[0].id,name:projects[0].name};
+   if(lead&&validated.projectSelection==='cleared'){
+    await tx`UPDATE crm_leads SET development_id=NULL,development_name_text=NULL,updated_at=NOW() WHERE id=${lead.id}`;
+   }else if(lead&&validated.confirmedProject){
+    if(lead.development_id&&lead.name&&!validated.projectSelection)validated.confirmedProject={id:lead.development_id,name:lead.name};
+    else{
+     const projects=await tx`SELECT id,name,slug FROM developments`;
+     const key=normalizeMiaSearch(validated.confirmedProject.name);
+     const matches=projects.filter(p=>normalizeMiaSearch(p.name)===key||normalizeMiaSearch(p.name).replace(/\btorre /g,'')===key||normalizeMiaSearch(String(p.slug).replace(/-/g,' '))===key);
+     if(matches.length===1){
+      await tx`UPDATE crm_leads SET development_id=${matches[0].id},development_name_text=${matches[0].name},updated_at=NOW() WHERE id=${lead.id}`;
+      validated.confirmedProject.id=matches[0].id;
+     }else if(validated.projectSelection==='selected'){
+      // Preserve the verified catalogue name even if CRM has no corresponding development row.
+      await tx`UPDATE crm_leads SET development_id=NULL,development_name_text=${validated.confirmedProject.name},updated_at=NOW() WHERE id=${lead.id}`;
+     }
     }
    }
   }

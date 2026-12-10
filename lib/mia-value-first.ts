@@ -1,3 +1,4 @@
+import { resolveMiaProject, selectMiaProject, clearMiaProject, miaOtherProject, miaProjectList, miaProjectFact, miaRepeatedQuestion } from '@/lib/mia-project-resolution';
 import { classifyMiaDialogue, miaArgentinaTomorrow, miaContactHour, miaPersonalAcknowledgement, miaResumeRequested } from '@/lib/mia-dialogue-intent';
 import { miaRequestedNeighborhood, miaNeighborhoodOptions, miaBudgetComparison } from '@/lib/mia-context-search';
 import { readMiaLearnings, recordMiaLearningTurn, miaLearningProfile } from '@/lib/mia-learnings';
@@ -37,9 +38,10 @@ export async function runMiaValueFirst(messages:Message[],_config:MiaTrialConfig
  const last=messages.filter(m=>m.direction==='inbound').at(-1),text=miaCustomerText(last?.content||''),normal=normalizeMiaSearch(text);
  const replies=messages.filter(m=>m.direction==='outbound'&&!['failed','error','cleared','historical'].includes(m.status||'')).map(m=>m.content),previous=replies.at(-1)||'';
  const dialogue=classifyMiaDialogue(text,previous);
+ let catalog:MiaOpportunity[]=[];
  let deferred=miaContactDeferred(messages)||memory.deferredContact?.active===true;
- const persist=async(reply:string,meetingState?:MeetingState)=>{reply=miaHumanCommercialText(reply);if(reply===previous&&deferred)reply='Lo vemos con calma, respetando lo que ya me contaste. Podemos seguir por acá cuando quieras.';else if(reply===previous&&dialogue.kind==='project_question')reply='Te confirmo el dato solicitado: '+reply;
- if(dialogue.kind!=='project_question'&&/no tengo ese dato ahora/i.test(reply))reply=dialogue.kind==='customer_data'?miaPersonalAcknowledgement(memory):'Tengo en cuenta tu consulta. ¿Querés que un asesor revise las opciones que encajan con tu búsqueda?';reply=validateMiaSalesReply(reply);if(options.conversationId&&options.scope&&last?.id){const saved=await writeAgentMemory(options.conversationId,options.scope,last.id,memory,options.persistProfile!==false).catch(()=>false);if(!saved&&options.persistProfile!==false&&(dialogue.kind==='pause'||Object.keys(dialogue.facts).length||memory.deferredContact?.followUp?.modifiedByInboundId===last.id))throw Error('No se pudo guardar el estado del diálogo');if((!saved||options.persistProfile===false)&&reply.startsWith('Registré tu pedido'))reply='Podemos retomar por este WhatsApp cuando quieras. El seguimiento con un agente comercial queda por confirmar.';}else if(reply.startsWith('Registré tu pedido'))reply='Podemos retomar por este WhatsApp más adelante con un agente comercial. No hace falta coordinar una visita ahora.';if(options.conversationId&&last?.id&&options.persistProfile!==false)await recordMiaLearningTurn(options.conversationId,last.id,memory,reply,learning.rules.map(r=>r.id)).catch(()=>console.warn('mia-learning-record-pending'));return {reply,memory,meetingState};};
+ const persist=async(reply:string,meetingState?:MeetingState)=>{const fixed=catalog.find(p=>p.name===memory.confirmedProject?.name);if(!deferred&&fixed&&reply.trim().startsWith('¿'))reply=miaProjectFact(fixed)+' '+reply;reply=miaHumanCommercialText(reply);if(reply===previous&&deferred)reply='Lo vemos con calma, respetando lo que ya me contaste. Podemos seguir por acá cuando quieras.';else if(!deferred&&catalog.length&&miaRepeatedQuestion(reply,previous)){reply=miaProjectList(catalog,false,true);if(miaRepeatedQuestion(reply,previous))reply=reply.replace('¿Preferís alguno de estos desarrollos, otro barrio o que te acompañe un agente comercial?','¿Te sirve coordinar con un agente para comparar estas opciones?');}
+ if(dialogue.kind!=='project_question'&&/no tengo ese dato ahora/i.test(reply))reply=dialogue.kind==='customer_data'?miaPersonalAcknowledgement(memory):'Tengo en cuenta tu consulta. ¿Querés que un asesor revise las opciones que encajan con tu búsqueda?';reply=validateMiaSalesReply(reply);if(options.conversationId&&options.scope&&last?.id){const saved=await writeAgentMemory(options.conversationId,options.scope,last.id,memory,options.persistProfile!==false).catch(()=>false);if(!saved&&options.persistProfile!==false&&(memory.projectSelection||dialogue.kind==='pause'||Object.keys(dialogue.facts).length||memory.deferredContact?.followUp?.modifiedByInboundId===last.id))throw Error('No se pudo guardar el estado del diálogo');if((!saved||options.persistProfile===false)&&reply.startsWith('Registré tu pedido'))reply='Podemos retomar por este WhatsApp cuando quieras. El seguimiento con un agente comercial queda por confirmar.';}else if(reply.startsWith('Registré tu pedido'))reply='Podemos retomar por este WhatsApp más adelante con un agente comercial. No hace falta coordinar una visita ahora.';if(options.conversationId&&last?.id&&options.persistProfile!==false)await recordMiaLearningTurn(options.conversationId,last.id,memory,reply,learning.rules.map(r=>r.id)).catch(()=>console.warn('mia-learning-record-pending'));return {reply,memory,meetingState};};
  const close=async(prefix:string)=>{
   if(deferred)return persist(prefix+'\nPodemos retomarlo más adelante, a tu ritmo.');
   const offer=options.offerMeeting?await options.offerMeeting().catch(()=>null):null;
@@ -51,9 +53,6 @@ export async function runMiaValueFirst(messages:Message[],_config:MiaTrialConfig
  memory=learnMiaSalesNeeds(memory,text);
  const purposeAnswer=/^(?:para )?(invertir|inversion|vivir|vivienda|alquiler temporario|airbnb)$/.exec(normal)?.[1];
  if(purposeAnswer)memory.preferences.purpose=/vivir|vivienda/.test(purposeAnswer)?'living':/temporario|airbnb/.test(purposeAnswer)?'temporary_rental':'investment';
- if(!miaClearName(memory.form?.name)&&/¿Cómo te llamo\?/.test(previous)&&!/^(si|no|ok|dale)$/.test(normal)&&/^(?:me llamo |soy )?[\p{L}][\p{L} .'-]{1,100}$/u.test(text.trim())&&!purposeAnswer&&!/\b(busco|quiero|tiene|en|para|presupuesto)\b/.test(normal)&&normal.split(' ').length<=4){
-  memory.form={...memory.form,name:text.trim().replace(/^(?:me llamo|soy)\s+/i,'')};
- }
  const opening=()=>{
   if(!miaClearName(memory.form?.name)&&memory.nameAsked)return 'Recibí tu consulta. ¿Buscás para vivir o para invertir?';
   if(!miaClearName(memory.form?.name))memory.nameAsked=true;
@@ -98,13 +97,17 @@ export async function runMiaValueFirst(messages:Message[],_config:MiaTrialConfig
  }
  if(deferred&&/^(si a este|a este|este mismo|si por aca)$/.test(normal))return persist('Perfecto, seguimos por este WhatsApp cuando quieras retomar.');
 
- if(!miaClearName(memory.form?.name)&&!memory.nameAsked&&!replies.some(r=>r.includes('¿Cómo te llamo?'))){memory.nameAsked=true;return persist('Hola, soy MIA de Barrera Brokers. ¿Cómo te llamo?');}
 
  if(/^(gracias|muchas gracias|perfecto gracias|no gracias|por ahora no|no me interesa)$/.test(normal))return persist('Gracias a vos. Quedo a disposición si necesitás retomar.');
- let catalog:MiaOpportunity[];
+
  try{catalog=await loadMiaOpportunities();}catch{if(!replies.length&&Object.keys(memory.form||{}).length)return persist(opening());return persist('No tengo la lista vigente ahora, te lo confirmo. ¿Querés que revisemos la disponibilidad con un asesor?');}
  memory=recoverMiaForm(memory,messages,crmForm,catalog);
  memory=recoverMiaStatedPreferences(memory,messages,catalog);
+ const explicit=/full[ _]name\s*:|presupuesto\s*:/i.test(text)?undefined:resolveMiaProject(text,catalog);
+ if(miaOtherProject(text)){clearMiaProject(memory);return persist(miaProjectList(catalog,true));}
+ if(explicit){selectMiaProject(memory,explicit);if(priceRequested(text)||paymentRequested(text))return persist(await miaEntryFinancing(explicit)+' ¿Querés revisar este plan con un agente comercial?');if(!/brochure|folleto|carpeta|reserva|garage|cochera|entrega|direcci[oó]n|ubicaci[oó]n|d[oó]nde|amenities|pileta|balc[oó]n|orientaci[oó]n|unidad|ambientes?|dormitorio/i.test(text))return persist(miaProjectFact(explicit)+' ¿Querés que revisemos el plan de pago?');}
+ if(memory.projectSelection==='selected'&&memory.confirmedProject&&!memory.searchNeighborhood){memory.preferences.projects=[memory.confirmedProject.name];memory.preferences.neighborhoods=[];}
+ if(memory.projectSelection==='cleared'){memory.preferences.projects=[];if(!memory.searchNeighborhood)memory.preferences.neighborhoods=[];}
  const requestedZone=miaRequestedNeighborhood(text,catalog);
  if(requestedZone){
   memory.searchNeighborhood=requestedZone;
@@ -112,21 +115,24 @@ export async function runMiaValueFirst(messages:Message[],_config:MiaTrialConfig
   memory.selectedUnit=null;memory.lastOffered=[];memory.comparisonPending=false;
   return persist(await miaNeighborhoodOptions(catalog,memory));
  }
+ if(!miaClearName(memory.form?.name)&&/¿Cómo te llamo\?/.test(previous)&&!/^(si|no|ok|dale)$/.test(normal)&&/^(?:me llamo |soy )?[\p{L}][\p{L} .'-]{1,100}$/u.test(text.trim())&&!purposeAnswer&&!/\b(busco|quiero|tiene|en|para|presupuesto)\b/.test(normal)&&normal.split(' ').length<=4){
+  memory.form={...memory.form,name:text.trim().replace(/^(?:me llamo|soy)\s+/i,'')};
+ }
+ if(!memory.confirmedProject&&!memory.projectSelection&&/^(hola|buenas|buen dia|buenos dias|buenas tardes|buenas noches)$/.test(normal)&&!miaClearName(memory.form?.name)&&!memory.nameAsked&&!replies.some(r=>r.includes('¿Cómo te llamo?'))){memory.nameAsked=true;return persist('Hola, soy MIA de Barrera Brokers. ¿Cómo te llamo?');}
  if(purposeAnswer&&memory.preferences.projects.length){
   const project=catalog.find(p=>memory.preferences.projects.includes(p.name));
   if(project)return persist(await miaBudgetComparison(project,memory));
  }
  if(/^(si|dale|ok|perfecto)$/.test(normal)&&!memory.preferences.purpose&&memory.confirmedProject)return persist('¿Buscás para vivir o para invertir?');
  if(/alto grande (?:palermo|cabrera)/.test(normal)){memory.preferences.projects=[];memory.preferences.neighborhoods=['Palermo'];const alternative=catalog.find(p=>/palermo/i.test(p.neighborhood));return close('Ese desarrollo ya no está disponible en nuestra oferta.'+(alternative?' Podemos revisar '+alternative.name+' como alternativa en Palermo.':''));}
- if(!replies.length&&Object.keys(memory.form||{}).length)return persist(opening());
+ if(!explicit&&!replies.length&&Object.keys(memory.form||{}).length)return persist(opening());
  const choice=normal.match(/^(?:la |opcion |elijo |prefiero )?(a|b|primera|segunda|1|2)$/)?.[1];
  const selected=choice?memory.lastOffered[['b','segunda','2'].includes(choice)?1:0]:undefined;
  if(selected){memory.selectedUnit=selected;memory.preferences.projects=[selected.project];memory.comparisonPending=false;}
  if(/\bcompar(?:ar|ame|emos|o|a|acion)\b|dos opciones|2 opciones|alternativas/.test(normal)){memory.comparisonPending=true;
   if(!memory.selectedUnit&&!memory.form?.project){const customerWords=normalizeMiaSearch(messages.filter(m=>m.direction==='inbound').map(m=>miaCustomerText(m.content)).join(' '));memory.preferences.projects=memory.preferences.projects.filter(project=>customerWords.includes(normalizeMiaSearch(project)));}
  }
- const explicit=catalog.filter(p=>[p.name,p.websiteName||''].some(name=>name&&(' '+normal+' ').includes(' '+normalizeMiaSearch(name)+' '))).sort((a,b)=>b.name.length-a.name.length)[0];
- if(explicit){memory.preferences.projects=[explicit.name];memory.preferences.neighborhoods=[];memory.searchNeighborhood=undefined;}
+
  // Model extracts intent/preferences only. All customer-facing facts are rendered from source cells.
  let intent='details',unknown=false;
  try{
@@ -134,12 +140,12 @@ export async function runMiaValueFirst(messages:Message[],_config:MiaTrialConfig
   const plan=preserveMiaPreferences(validateAgentPlan(raw,catalog),memory,text);memory={...memory,preferences:plan.preferences};intent=plan.intent;unknown=!!plan.unavailableProject;
  }catch{console.warn('mia-value-intent-unavailable');}
  if(memory.comparisonPending&&!memory.selectedUnit&&!memory.form?.project&&!explicit){const customerWords=normalizeMiaSearch(messages.filter(m=>m.direction==='inbound').map(m=>miaCustomerText(m.content)).join(' '));memory.preferences.projects=memory.preferences.projects.filter(project=>customerWords.includes(normalizeMiaSearch(project)));}
- if(explicit){memory.preferences.projects=[explicit.name];if(memory.selectedUnit?.project!==explicit.name)memory.selectedUnit=null;}
  if(selected){memory.preferences.projects=[selected.project];if(deferred)return persist('Perfecto, seguimos con '+selected.project+' · Unidad '+selected.unit+'.\n¿Te gustaría retomar por acá con un agente comercial en unas semanas?');}
  const trust=miaTrustReply(text);if(trust)return persist(trust);
  const empathy=miaEmpathyReply(text,memory,replies);if(empathy)return persist(empathy);
 
- if(unknown)return close('Ese desarrollo no figura en la planilla comercial actual; necesitamos confirmarlo con el asesor.');
+ if(unknown&&!memory.confirmedProject)return persist(miaProjectList(catalog));
+ if(memory.confirmedProject&&!memory.searchNeighborhood)memory.preferences.projects=[memory.confirmedProject.name];
  memory.deliveryPreference=learnMiaDeliveryPreference(recoverMiaDeliveryPreference(memory.deliveryPreference,messages,options.crmContext),text,last?.createdAt||new Date().toISOString(),previous,memory.preferences.projects[0]).preference;
  if(deferred&&!selected&&!priceRequested(text)&&!paymentRequested(text)&&!/direcci[oó]n|d[oó]nde|brochure|reserva/.test(text)){
   const zone=memory.preferences.neighborhoods[0];
@@ -155,7 +161,7 @@ export async function runMiaValueFirst(messages:Message[],_config:MiaTrialConfig
   if(!memory.preferences.total&&!memory.preferences.down&&!memory.preferences.monthly)return persist('¿Qué rango de presupuesto querés respetar para comparar las opciones?');
   if(memory.preferences.delivery==='any'&&!memory.deliveryPreference)return persist('¿Qué plazo te sirve más: entrega inmediata o una obra que puedas esperar?');
  }
- if(!memory.preferences.projects.length&&!memory.preferences.neighborhoods.length)return persist(!memory.preferences.purpose?'¿Buscás para vivir o para invertir?':'¿Qué barrio te gusta más para esa búsqueda?');
+ if(!memory.preferences.projects.length&&!memory.preferences.neighborhoods.length)return persist(miaProjectList(catalog));
  let requiresGarage=false;
  for(const m of messages.filter(m=>m.direction==='inbound')){const t=normalizeMiaSearch(miaCustomerText(m.content));if(/no (?:necesito|quiero|busco).*?(?:garage|cochera)|sin (?:garage|cochera)/.test(t))requiresGarage=false;else if(/(?:necesito|quiero|busco|con).{0,50}(?:garage|cochera)/.test(t))requiresGarage=true;}
  const candidates=selectAgentProjects(catalog,memory.preferences).filter(p=>!requiresGarage||(p as MiaOpportunity).garage===true).filter(item=>{const row=item as MiaOpportunity,deadline=memory.deliveryPreference;return !deadline||row.months!==null&&row.months<=deadline.targetMonths+(deadline.strict?0:deadline.toleranceMonths);});

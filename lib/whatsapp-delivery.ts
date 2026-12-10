@@ -34,6 +34,11 @@ export async function applyWhatsAppDeliveryStatus(sql:any,messageId:string){
 export async function recordWhatsAppDeliveryStatus(value:any,phoneId:string){
  const event=parseWhatsAppDeliveryStatus(value,phoneId);if(!event)return false;
  const sql=miaSalesDb();try{return await sql.begin(async tx=>{
+  if(event.status==='failed'&&event.errorCode===133010){
+   console.error('whatsapp-registration-failed',{phone_number_id:phoneId,code:133010,body:value});
+   const key='whatsapp-registration:'+phoneId,holdValue=JSON.stringify({code:133010,failedAt:event.at});
+   await tx`INSERT INTO crm_whatsapp_agent_settings(key,value) VALUES(${key},${holdValue}) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_at=NOW()`;
+  }
   await tx`INSERT INTO crm_whatsapp_delivery_events(event_key,message_id,business_phone_number_id,status,event_at,error_code,error_details) VALUES(${event.key},${event.messageId},${event.phoneId},${event.status},${event.at},${event.errorCode},${event.details}) ON CONFLICT(event_key) DO NOTHING`;
   return applyWhatsAppDeliveryStatus(tx,event.messageId);
  });}finally{await sql.end();}

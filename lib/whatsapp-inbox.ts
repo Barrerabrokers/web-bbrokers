@@ -1,3 +1,4 @@
+import { assertWhatsAppRegistered, recordWhatsAppRegistrationFailure } from '@/lib/whatsapp-registration';
 import { recordMiaSalesWhatsAppInteraction } from "@/lib/mia-sales-interactions";
 import { getMiaAccess, miaAccessAllows } from '@/lib/mia-access';
 import { persistWhatsAppLeadForm, resolveWhatsAppFormContact } from "@/lib/whatsapp-lead-enrichment";
@@ -386,12 +387,15 @@ export function verifyWhatsAppSignature(rawBody: string, signature: string | nul
   return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature));
 }
 
-export async function sendWhatsAppText(phone: string, text: string, businessPhoneNumberId?: string) {
+export async function sendWhatsAppText(phone: string, text: string, businessPhoneNumberId?: string, senderType:"ai"|"agent"="agent") {
   const saved = await getWhatsAppChannelCredentials();
   const token = process.env.WHATSAPP_ACCESS_TOKEN || saved?.accessToken || process.env.META_ACCESS_TOKEN;
   const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID || saved?.phoneNumberId;
   const sender = selectWhatsAppSender(businessPhoneNumberId, { token, phoneNumberId }, process.env.WHATSAPP_TEST_ACCESS_TOKEN);
-  return deliverWhatsAppText(sender, phone, text, process.env.WHATSAPP_GRAPH_VERSION || "v23.0");
+  const version=process.env.WHATSAPP_GRAPH_VERSION || "v23.0";
+  await assertWhatsAppRegistered(sender,version);
+  try{return await deliverWhatsAppText(sender,phone,text,version);}
+  catch(error){await recordWhatsAppRegistrationFailure(error,phone,text,senderType);throw error;}
 }
 
 export async function sendWhatsAppAttachment(phone:string,file:File,attachment:WhatsAppAttachment,caption='',businessPhoneNumberId?:string) {
@@ -399,7 +403,10 @@ export async function sendWhatsAppAttachment(phone:string,file:File,attachment:W
   const token=process.env.WHATSAPP_ACCESS_TOKEN||saved?.accessToken||process.env.META_ACCESS_TOKEN;
   const phoneNumberId=process.env.WHATSAPP_PHONE_NUMBER_ID||saved?.phoneNumberId;
   const sender=selectWhatsAppSender(businessPhoneNumberId,{token,phoneNumberId},process.env.WHATSAPP_TEST_ACCESS_TOKEN);
-  return deliverWhatsAppAttachment(sender,phone,file,attachment,caption,process.env.WHATSAPP_GRAPH_VERSION||'v23.0');
+  const version=process.env.WHATSAPP_GRAPH_VERSION||'v23.0';
+  await assertWhatsAppRegistered(sender,version);
+  try{return await deliverWhatsAppAttachment(sender,phone,file,attachment,caption,version);}
+  catch(error){await recordWhatsAppRegistrationFailure(error,phone,caption||attachment.filename,"agent");throw error;}
 }
 
 export async function sendMetaSocialText(channel: "instagram" | "facebook", recipientId: string, text: string) {

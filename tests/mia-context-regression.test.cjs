@@ -86,7 +86,7 @@ test('confirmed project persists on the lead only when empty; stale turns and ma
   const tx=async(strings,...values)=>{const sql=strings.join('?');
    if(sql.includes('SELECT m.id'))return [{id:'inbound'}];
    if(sql.includes('FOR UPDATE OF l'))return [{id:'lead',development_id:existing,name:existing?'Human assigned project':null}];
-   if(sql.includes('SELECT id,name FROM developments'))return [{id:'22222222-2222-4222-8222-222222222222',name:alpha.name}];
+   if(sql.includes('SELECT id,name,slug FROM developments'))return [{id:'22222222-2222-4222-8222-222222222222',name:alpha.name}];
    if(sql.includes('UPDATE crm_leads SET development_id'))updated=true;
    if(sql.includes('INSERT INTO crm_whatsapp_agent_settings'))saved=JSON.parse(values[1]);
    return [];
@@ -96,4 +96,43 @@ test('confirmed project persists on the lead only when empty; stale turns and ma
   assert.equal(await api.writeAgentMemory('conv','scope','inbound',memory),true);assert.equal(updated,!existing);assert.equal(saved.memory.confirmedProject.name,existing?'Human assigned project':alpha.name);assert.equal(saved.memory.searchNeighborhood,'Las Cañitas');
   assert.equal(await api.writeAgentMemory('conv','scope','obsolete',memory),false);
  }
+});
+
+test('Palermo → Otro → Dome Palermo resolves before qualification, persists reload and beats the old form',async()=>{
+ const dome={...alpha,name:'Dome Palermo',slug:'dome-palermo',neighborhood:'Palermo',address:'Dirección de fixture'},beruti={...alpha,name:'Beruti',slug:'beruti',neighborhood:'Palermo'};
+ let memory=search.emptyAgentMemory();memory.form={name:'Nombre Completo',project:alpha.name};memory.confirmedProject={name:alpha.name};const messages=[];
+ for(const [i,content] of ['Palermo','Otro','Dome Palermo'].entries()){
+  messages.push({direction:'inbound',content});const r=await engine([alpha,dome,beruti],[]).runMiaValueFirst(messages,{},'',{memory,persistProfile:false});
+  memory=search.agentMemorySchema.parse(JSON.parse(JSON.stringify(r.memory)));messages.push({direction:'outbound',content:r.reply});
+  assert.doesNotMatch(r.reply,/Necesito confirmar a qué desarrollo|Seguimos desde lo que ya me contaste|Cómo te llamo/);
+  assert.equal((r.reply.match(/\?/g)||[]).length,1);
+  if(i===0){assert.match(r.reply,/Palermo/);assert.doesNotMatch(r.reply,/Alpha Place/);}
+  if(i===1){assert.match(r.reply,/Alpha Place.*Dome Palermo.*Beruti/s);assert.equal(memory.confirmedProject,undefined);}
+  if(i===2){assert.match(r.reply,/Dome Palermo está en Dirección de fixture, Palermo/);assert.equal(memory.confirmedProject.name,dome.name);}
+ }
+ memory=formApi.recoverMiaForm(memory,[],{project:alpha.name,developmentId:'11111111-1111-4111-8111-111111111111'},[alpha,dome]);assert.equal(memory.confirmedProject.name,dome.name);
+ const r=await engine([alpha,dome],[]).runMiaValueFirst([...messages,{direction:'inbound',content:'Sí'}],{},'',{memory,persistProfile:false});assert.equal(r.memory.confirmedProject.name,dome.name);assert.match(r.reply,/Dome Palermo/);
+});
+test('aliases normalize accents/spaces and reject ambiguous short names',()=>{
+ const api=load('lib/mia-project-resolution.ts');const dome={...alpha,name:'Dome Palermo',slug:'dome-palermo'},beruti={...alpha,name:'Beruti',slug:'beruti'};
+ assert.equal(api.resolveMiaProject('  DÓME   Palermo ',[dome]).name,dome.name);assert.equal(api.resolveMiaProject('dome',[dome]).name,dome.name);assert.equal(api.resolveMiaProject('Torre Beruti',[beruti]).name,beruti.name);
+ assert.equal(api.resolveMiaProject('dome',[dome,{...dome,name:'Dome Belgrano',slug:'dome-belgrano'}]),undefined);
+});
+test('explicit selection/reset update the lead, while a stale inbound cannot overwrite it',async()=>{
+ for(const selection of ['selected','cleared']){
+  let saved,updates=[];const tx=async(strings,...values)=>{const q=strings.join('?');if(q.includes('SELECT m.id'))return [{id:'current'}];if(q.includes('FOR UPDATE OF l'))return [{id:'lead',development_id:'old',name:'Old'}];if(q.includes('SELECT id,name,slug'))return [{id:'22222222-2222-4222-8222-222222222222',name:'Dome Palermo',slug:'dome-palermo'}];if(q.includes('UPDATE crm_leads SET development_id'))updates.push(values);if(q.includes('INSERT INTO crm_whatsapp_agent_settings'))saved=JSON.parse(values[1]);return [];};
+  const api=load('lib/mia-agent-memory.ts',{'@/lib/database-pool':{getSharedDatabase:()=>({begin:fn=>fn(tx)}),releaseSharedDatabase:async()=>{}},'@/lib/mia-commercial-profile':{persistMiaCommercialProfile:async()=>{}},'@/lib/mia-dialogue-store':{persistMiaDialogueState:async()=>{}}});
+  const memory=search.emptyAgentMemory();memory.projectSelection=selection;memory.confirmedProject=selection==='selected'?{name:'Dome Palermo'}:undefined;
+  assert.equal(await api.writeAgentMemory('conv','scope','current',memory),true);assert.equal(updates.length,1);assert.equal(saved.memory.projectSelection,selection);if(selection==='selected')assert.equal(saved.memory.confirmedProject.id,'22222222-2222-4222-8222-222222222222');
+  assert.equal(await api.writeAgentMemory('conv','scope','stale',memory),false);assert.equal(updates.length,1);
+ }
+});
+test('approved Dome Palermo and Dome aliases resolve Suites, never the other DOME buildings',()=>{
+ const api=load('lib/mia-project-resolution.ts');const suites={...alpha,name:'DOME Suites & Residence',slug:'dome-suites-residence',address:'Humboldt 2329'},beruti={...alpha,name:'DOME Beruti',slug:'dome-beruti'};
+ for(const text of ['Dome Palermo','DOME','  dóme   palermo '])assert.equal(api.resolveMiaProject(text,[beruti,suites]).name,suites.name);
+ assert.equal(api.resolveMiaProject('Torre Beruti',[beruti,suites]).name,beruti.name);
+});
+test('neighborhood housing options do not quote an accessory unit without a residential typology',async()=>{
+ const p={...near,neighborhood:'Palermo'};const m=search.emptyAgentMemory();m.form={name:'Nombre Completo'};
+ const r=await engine([p],[{...quote(p.name),unit:'CABANA 03',rooms:undefined,down:1000},quote(p.name)]).runMiaValueFirst([{direction:'inbound',content:'Palermo'}],{},'',{memory:m,persistProfile:false});assert.doesNotMatch(r.reply,/CABANA/);assert.match(r.reply,/203/);
 });

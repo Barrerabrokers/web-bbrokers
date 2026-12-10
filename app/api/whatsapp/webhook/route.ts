@@ -1,3 +1,4 @@
+import { WhatsAppRegistrationError } from '@/lib/whatsapp-send';
 import { waitForWhatsAppReplyDelay, WHATSAPP_REPLY_DELAY_MS } from '@/lib/whatsapp-reply-delay';
 import { finishMiaPublicHandoff } from '@/lib/mia-reset-runtime';
 import { splitMiaReplyMessages } from '@/lib/mia-reply-messages';
@@ -84,14 +85,14 @@ export async function POST(request: NextRequest) {
           if(!sendToken)return;
           replyStage = "send";
           for (const part of splitMiaReplyMessages(reply)) {
-            const outboundId = await sendWhatsAppText(conversation.phone, part, conversation.businessPhoneNumberId);
+            const outboundId = await sendWhatsAppText(conversation.phone, part, conversation.businessPhoneNumberId, 'ai');
             await saveWhatsAppMessage({ conversationId: conversation.id, whatsappMessageId: outboundId, direction: "outbound", senderType: "ai", content: part });
           }
           await finishMiaPublicHandoff(conversation.id,content);
           await finishWhatsAppAiRetry(messageId,'sent');
         } catch (error) {
           console.error("WhatsApp AI reply error", { stage: replyStage, code: error instanceof Error ? error.message.slice(0,160) : "unknown" });
-          if (replyStage === 'send') await finishWhatsAppAiRetry(messageId,'review');
+          if (replyStage === 'send') await finishWhatsAppAiRetry(messageId,error instanceof WhatsAppRegistrationError?'failed':'review');
         } finally {if(sendToken)await releaseWhatsAppSend(conversation.id,sendToken).catch(()=>console.error("whatsapp-ai-lock-release-failed"));}
       }));
     }
