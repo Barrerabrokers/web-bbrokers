@@ -42,9 +42,9 @@ export async function PATCH(request: NextRequest) {
       case "take": conversation = await updateWhatsAppConversation(current.id, { lockAgentId: session.user.id, markRead: true }); break;
       case "assign":
         if (!isAdmin) return NextResponse.json({ error: "Solo administración puede reasignar chats" }, { status: 403 });
-        conversation = await updateWhatsAppConversation(current.id, { ownerActorId: session.user.id, assignedAgentId: parsed.data.agentId || null, ...(!(await getMiaAccess()).manualPause?{aiEnabled:!parsed.data.agentId}:{}) }); break;
-      case "release": conversation = await updateWhatsAppConversation(current.id, { ownerActorId: session.user.id, assignedAgentId: null, ...(!(await getMiaAccess()).manualPause?{aiEnabled:true}:{}) }); break;
-      case "toggle_ai": { const enabled=parsed.data.aiEnabled ?? !current.aiEnabled;conversation=await updateWhatsAppConversation(current.id,{aiEnabled:enabled,aiAssistAssigned:enabled&&!!current.assignedAgentId?true:undefined});break;}
+        conversation = await updateWhatsAppConversation(current.id, { ownerActorId: session.user.id, assignedAgentId: parsed.data.agentId || null, ...(parsed.data.agentId?{aiEnabled:false}:{}) }); break;
+      case "release": conversation = await updateWhatsAppConversation(current.id, { ownerActorId: session.user.id, assignedAgentId: null }); break;
+      case "toggle_ai": { const enabled=parsed.data.aiEnabled ?? !current.aiEnabled;conversation=await updateWhatsAppConversation(current.id,{aiEnabled:enabled,explicitMiaActivation:true,ownerActorId:session.user.id,aiAssistAssigned:enabled&&!!current.assignedAgentId?true:undefined});break;}
       case "close": conversation = await updateWhatsAppConversation(current.id, { status: "closed", aiEnabled: false }); break;
       case "open": conversation = await updateWhatsAppConversation(current.id, { status: "open" }); break;
       default: conversation = await updateWhatsAppConversation(current.id, { markRead: true });

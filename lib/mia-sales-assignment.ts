@@ -54,7 +54,7 @@ export async function prepareMiaSalesContact(sql:any,e:any,c:any,options:{follow
   if(analysis.action==='contact'){
    await tx`UPDATE crm_mia_sales_jobs SET content=${analysis.message},error='' WHERE lead_id=${e.lead_id} AND kind='opening' AND state IN('pending','blocked')`;
    if(options.followup)await tx`UPDATE crm_mia_sales_jobs SET content=${analysis.message},followup_anchor_at=${analysis.analyzedAt}::timestamptz,error='' WHERE lead_id=${e.lead_id} AND kind='followup' AND state IN('pending','blocked') AND due_at<=NOW()`;
-   await tx`UPDATE crm_whatsapp_conversations SET ai_enabled=TRUE,ai_assist_assigned=TRUE,status='open',assigned_agent_id=${c.agent_id} WHERE lead_id=${e.lead_id} AND channel='whatsapp' AND business_phone_number_id=${firstContactWhatsAppPhoneId()} AND (ai_enabled OR updated_at<=${e.started_at}::timestamptz) AND (locked_until IS NULL OR locked_until<NOW())`;
+   await tx`UPDATE crm_whatsapp_conversations SET ai_enabled=TRUE,ai_assist_assigned=TRUE,status='open',assigned_agent_id=${c.agent_id} WHERE COALESCE(mia_activation->>'mode','') NOT IN ('human','manual_pause','legacy_human') AND lead_id=${e.lead_id} AND channel='whatsapp' AND business_phone_number_id=${firstContactWhatsAppPhoneId()} AND (ai_enabled OR updated_at<=${e.started_at}::timestamptz) AND (locked_until IS NULL OR locked_until<NOW())`;
   }else if(analysis.action==='wait'){
    await tx`UPDATE crm_mia_sales_jobs SET due_at=GREATEST(due_at,${analysis.nextContactAt}::timestamptz),error='Esperando la fecha fundada en el historial.' WHERE lead_id=${e.lead_id} AND state IN('pending','blocked')`;
   }else{

@@ -1,3 +1,4 @@
+import { MIA_RESUME_BUTTONS, isMiaResumeOpening } from '@/lib/mia-activation-policy';
 import type { FormContext } from '@/lib/whatsapp-form-context';
 import type { AgentMemory } from '@/lib/mia-agent-search';
 import { normalizeMiaSearch } from '@/lib/mia-agent-search';
@@ -9,9 +10,10 @@ export const MIA_ENTRY_BUTTONS={
  form:[{id:'mia_entry_availability',title:'Ver disponibilidad'},{id:'mia_entry_visit',title:'Coordinar visita'},{id:'mia_entry_advisor',title:'Hablar con asesor'}],
  empty:[{id:'mia_entry_investment',title:'Invertir'},{id:'mia_entry_living',title:'Para vivir'},{id:'mia_entry_advisor',title:'Hablar con asesor'}],
 };
-export function miaEntryButtonText(id:unknown):string|undefined {return [...MIA_ENTRY_BUTTONS.form,...MIA_ENTRY_BUTTONS.empty].find(b=>b.id===id)?.title;}
+export function miaEntryButtonText(id:unknown):string|undefined {return [...MIA_ENTRY_BUTTONS.form,...MIA_ENTRY_BUTTONS.empty,...MIA_RESUME_BUTTONS].find(b=>b.id===id)?.title;}
 /** Only deterministic openings receive buttons; never convert manual messages. */
 export function miaOpeningButtons(text:string){
+ if(isMiaResumeOpening(text))return MIA_RESUME_BUTTONS;
  if(text===MIA_EMPTY_OPENING)return MIA_ENTRY_BUTTONS.empty;
  if(/^Hola(?: [^\n]+)?, soy MIA de Barrera Brokers\. Gracias por completar el formulario\./.test(text)&&text.endsWith(MIA_AVAILABILITY_QUESTION))return MIA_ENTRY_BUTTONS.form;
 }

@@ -61,7 +61,7 @@ export async function POST(request: NextRequest) {
   let stage = "lock";
   try {
     // Administrators collaborate without taking ownership or switching off the AI.
-    if(session.user.role==='admin'){sendToken=await claimWhatsAppHumanSend(conversation.id,session.user.id);if(conversation.aiEnabled&&conversation.assignedAgentId&&!conversation.aiAssistAssigned)conversation=await updateWhatsAppConversation(conversation.id,{aiAssistAssigned:true});}
+    if(session.user.role==='admin'){sendToken=await claimWhatsAppHumanSend(conversation.id,session.user.id);}
     else conversation=await updateWhatsAppConversation(conversation.id,{lockAgentId:session.user.id,markRead:true});
     attachment=file?await storeWhatsAppAttachment(conversation!.id,file):undefined;
     stage='send';

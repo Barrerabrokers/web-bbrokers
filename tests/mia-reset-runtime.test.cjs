@@ -10,6 +10,8 @@ function harness(options={}){
  const config={resetAt,audience:options.public?'all':'private',activatedAt:options.activatedAt||new Date(now-2000).toISOString(),testConversationId:'pablo-chat',testAdministratorId:'pablo-admin'};
  const sql=async(strings)=>strings.join('').includes('FROM agents')?(options.admin===false?[]:[{id:'pablo-admin'}]):[{value:JSON.stringify(config)}];
  const api=load('lib/mia-reset-runtime.ts',{
+  './mia-handoff-summary':{recordMiaHandoffSummary:async()=>{}},
+  '@/lib/mia-conversation-activation':{prepareMiaConversation:async()=>({allowed:true,resume:false}),miaConversationResume:async()=>{throw Error('Unexpected resume in isolated runtime tests');}},
   './mia-sales-assignment':{assignedMiaSalesConversationContext:async()=>options.crmContext},
   '@/lib/mia-meetings':{replyMiaMeeting:async()=>options.meeting?{reply:'Estos son los horarios disponibles'}:null},
   '@/lib/database-pool':{getSharedDatabase:()=>sql,releaseSharedDatabase:async()=>{}},
@@ -31,9 +33,9 @@ test('later enquiries, menus and sales requests from real leads remain silent',a
   assert.equal(h.calls.models,0);assert.equal(h.calls.guidance,0);
  }
 });
-test('a new release ignores old sales responses but not its own welcome',async()=>{
+test('a new release preserves old customer conversations and never restarts their welcome',async()=>{
  const h=harness();const old={...outbound,createdAt:new Date(now-120000).toISOString()};
- assert.match(await h.reply('lead-chat',[old,incoming()]),/^Hola, Carolina/);
+ assert.equal(await h.reply('lead-chat',[old,incoming()]),null);
  assert.equal(await h.reply('lead-chat',[old,outbound,incoming()]),null);
 });
 test('old inbound, opt-out, cleared and historical messages do not trigger replies',async()=>{
@@ -79,7 +81,7 @@ test('public activation cannot send to old pending enquiries or use the old agen
  const disabled=harness({public:true,trial:false,instructions:'Datos viejos'});assert.equal(await disabled.reply('lead',[incoming()]),null);assert.equal(disabled.calls.models,0);
 });
 test('public handoff acknowledges an explicit adviser request without asking the model or treating 1 as a handoff',async()=>{
- const h=harness({public:true,trial:true});assert.match(await h.reply('lead',[incoming('Quiero hablar con un asesor')]),/agente de Barrera/);assert.equal(h.calls.trial,undefined);
+ const h=harness({public:true,trial:true});assert.match(await h.reply('lead',[incoming('Quiero hablar con un asesor')]),/agente comercial/);assert.equal(h.calls.trial,undefined);
  const numeric=harness({public:true,trial:true});await numeric.reply('lead',[incoming('1')]);assert(numeric.calls.trial);
 });
 
@@ -88,7 +90,8 @@ test('both send claims require a new inbound after public activation and preserv
  assert.equal((code.match(/runtime.value::jsonb->>'audience'='all'/g)||[]).length,2);
  assert.equal((code.match(/runtime.value::jsonb->>'activatedAt'/g)||[]).length,2);
  assert.match(code,/AND c.ai_enabled AND c.status='open' AND c.channel='instagram'/);
- assert.match(code,/AND \(c.ai_enabled OR/);
+ assert.match(code,/AND c.ai_enabled AND c.status='open' AND c.channel='whatsapp'/);
+ assert.match(code,/c.mia_activation->>'mode'='active'/);
 });
 test('accepting the immediately preceding human-handoff question acknowledges the handoff instead of looping',async()=>{
  const h=harness({public:true,trial:true});
@@ -101,6 +104,8 @@ test('accepting the immediately preceding human-handoff question acknowledges th
 });
 test('handoff acceptance does not treat a qualified yes or a refusal as consent',()=>{
  const api=load('lib/mia-reset-runtime.ts',{
+  './mia-handoff-summary':{recordMiaHandoffSummary:async()=>{}},
+  '@/lib/mia-conversation-activation':{prepareMiaConversation:async()=>({allowed:true,resume:false}),miaConversationResume:async()=>{throw Error('Unexpected resume in isolated runtime tests');}},
   './mia-sales-assignment':{assignedMiaSalesConversationContext:async()=>options.crmContext},'@/lib/mia-meetings':{},'@/lib/database-pool':{},'@/lib/mia-project-trial':{},'@/lib/mia-guidance':{},'@/lib/whatsapp-ai-provider':{}});
  const q='¿Querés que un agente revise alternativas para vos?';
  assert(api.miaHumanHandoffRequested('Sí',q));assert(api.miaHumanHandoffRequested('Dale, gracias',q));
@@ -112,6 +117,8 @@ test('accepted handoff pauses only after delivery and a fresh check of the custo
   let updates=0;
   const sql=async(strings)=>{const query=strings.join('');if(query.includes('SELECT incoming.content'))return [{customer_text:accepted?'Sí':'Otra cosa',previous_reply:'¿Querés que un agente revise alternativas?'}];if(query.includes('UPDATE'))updates++;return [];};
   const api=load('lib/mia-reset-runtime.ts',{
+  './mia-handoff-summary':{recordMiaHandoffSummary:async()=>{}},
+  '@/lib/mia-conversation-activation':{prepareMiaConversation:async()=>({allowed:true,resume:false}),miaConversationResume:async()=>{throw Error('Unexpected resume in isolated runtime tests');}},
   './mia-sales-assignment':{assignedMiaSalesConversationContext:async()=>options.crmContext},'@/lib/mia-meetings':{},'@/lib/database-pool':{getSharedDatabase:()=>sql,releaseSharedDatabase:async()=>{}},'@/lib/mia-project-trial':{},'@/lib/mia-guidance':{},'@/lib/whatsapp-ai-provider':{}});
   await api.finishMiaPublicHandoff('lead-chat','Sí');assert.equal(updates,accepted?1:0);
  }

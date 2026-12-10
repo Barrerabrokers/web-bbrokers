@@ -20,7 +20,7 @@ test('empty lead: exact TEXT 2; button replies continue the flow without repeati
  assert.equal(entry.miaOpeningButtons(first.reply).map(b=>b.title).join('|'),'Invertir|Para vivir|Hablar con asesor');
  for(const [answer,purpose] of [['Invertir','investment'],['Para vivir','living']]){
   const next=await api.runMiaValueFirst([...messages,{direction:'outbound',content:first.reply},{direction:'inbound',content:answer}],{},'',{memory:first.memory,persistProfile:false});
-  assert.equal(next.memory.preferences.purpose,purpose);assert.match(next.reply,/En qué barrio/);assert.doesNotMatch(next.reply,/Para qué estás buscando|Cómo te llamo/);
+  assert.equal(next.memory.preferences.purpose,purpose);assert.match(next.reply,/catálogo vigente/);assert.doesNotMatch(next.reply,/Para qué estás buscando|Cómo te llamo/);
  }
 });
 test('missing or wrong-typology quote is omitted; no empty placeholders or duplicate question',async()=>{

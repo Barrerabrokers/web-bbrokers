@@ -1,3 +1,5 @@
+import { setMiaManualActivation } from '@/lib/mia-conversation-activation';
+import { MIA_ACTIVATION_BACKFILL, isMiaResumeOpening } from '@/lib/mia-activation-policy';
 import { miaOpeningButtons } from '@/lib/mia-entry-opening';
 import { assertWhatsAppRegistered, recordWhatsAppRegistrationFailure } from '@/lib/whatsapp-registration';
 import { recordMiaSalesWhatsAppInteraction } from "@/lib/mia-sales-interactions";
@@ -82,6 +84,7 @@ export async function ensureWhatsAppInboxSchema() {
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
+        ALTER TABLE crm_whatsapp_conversations ADD COLUMN IF NOT EXISTS mia_activation JSONB NOT NULL DEFAULT '{}'::jsonb;
         ALTER TABLE crm_whatsapp_conversations ADD COLUMN IF NOT EXISTS ai_assist_assigned BOOLEAN NOT NULL DEFAULT FALSE;
         ALTER TABLE crm_whatsapp_conversations ADD COLUMN IF NOT EXISTS channel TEXT NOT NULL DEFAULT 'whatsapp';
         ALTER TABLE crm_whatsapp_conversations ADD COLUMN IF NOT EXISTS external_contact_id TEXT NULL;
@@ -103,6 +106,7 @@ export async function ensureWhatsAppInboxSchema() {
         CREATE UNIQUE INDEX IF NOT EXISTS idx_wa_conversations_channel_contact ON crm_whatsapp_conversations(channel, external_contact_id) WHERE external_contact_id IS NOT NULL;
         CREATE INDEX IF NOT EXISTS idx_wa_messages_conversation ON crm_whatsapp_messages(conversation_id, created_at);
       `);
+      if((await sql`SELECT to_regclass('crm_whatsapp_agent_settings') AS table_name`)[0]?.table_name)await sql.unsafe(MIA_ACTIVATION_BACKFILL);
       await ensureContactIdentitySchema(sql);
     } finally {
       await sql.end();
@@ -209,8 +213,8 @@ export async function ensureWhatsAppContact(phoneValue: string, contactName = ""
         ON CONFLICT(phone) DO UPDATE SET
           contact_name=COALESCE(NULLIF(EXCLUDED.contact_name,''),crm_whatsapp_conversations.contact_name),
           lead_id=EXCLUDED.lead_id,
-          ai_enabled=CASE WHEN crm_whatsapp_conversations.business_phone_number_id IS NULL AND crm_whatsapp_conversations.id=md5('history-contact:'||crm_whatsapp_conversations.lead_id::text)::uuid THEN EXCLUDED.ai_enabled ELSE crm_whatsapp_conversations.ai_enabled END,
-          ai_assist_assigned=CASE WHEN crm_whatsapp_conversations.business_phone_number_id IS NULL AND crm_whatsapp_conversations.id=md5('history-contact:'||crm_whatsapp_conversations.lead_id::text)::uuid THEN EXCLUDED.ai_assist_assigned ELSE crm_whatsapp_conversations.ai_assist_assigned END,
+          ai_enabled=crm_whatsapp_conversations.ai_enabled,
+          ai_assist_assigned=crm_whatsapp_conversations.ai_assist_assigned,
           assigned_agent_id=COALESCE(EXCLUDED.assigned_agent_id,crm_whatsapp_conversations.assigned_agent_id),
           business_phone_number_id=COALESCE(EXCLUDED.business_phone_number_id,crm_whatsapp_conversations.business_phone_number_id),updated_at=NOW()
         RETURNING id`;
@@ -316,6 +320,12 @@ export async function saveWhatsAppMessage(data: {
       `;
       if (data.direction === "inbound") await persistWhatsAppLeadForm(tx, data.conversationId, data.content, data.whatsappMessageId || String(rows[0]?.id || ""), createdAt);
       if (!rows[0]) return false;
+      if(data.direction==='outbound'&&data.senderType==='agent'&&!data.historical&&!['historical','recovered','cleared','failed','error'].includes(data.status||''))
+        await tx`UPDATE crm_whatsapp_conversations SET ai_enabled=FALSE,ai_assist_assigned=FALSE,
+          mia_activation=jsonb_build_object('mode','human','humanAt',${createdAt}::text,'actorId',${data.senderAgentId||null}::text),updated_at=NOW()
+          WHERE id=${data.conversationId} AND (mia_activation->>'activatedAt' IS NULL OR (mia_activation->>'activatedAt')::timestamptz<=${createdAt}::timestamptz)`;
+      if(data.direction==='outbound'&&data.senderType==='ai'&&isMiaResumeOpening(data.content)&&!['failed','error'].includes(data.status||''))
+        await tx`UPDATE crm_whatsapp_conversations SET mia_activation=mia_activation||'{"resumePending":false}'::jsonb WHERE id=${data.conversationId} AND mia_activation->>'mode'='active'`;
       await tx`
         UPDATE crm_whatsapp_conversations SET
           last_message = CASE WHEN last_message = '' OR last_message_at <= ${createdAt}::timestamptz THEN ${data.content} ELSE last_message END,
@@ -346,7 +356,7 @@ export async function recordWhatsAppRead(messageId:string,businessPhoneNumberId:
 
 export async function updateWhatsAppConversation(id: string, data: {
   assignedAgentId?: string | null; aiEnabled?: boolean; aiAssistAssigned?:boolean; status?: "open" | "closed";
-  ownerActorId?: string; lockAgentId?: string; markRead?: boolean;
+  explicitMiaActivation?: boolean; ownerActorId?: string; lockAgentId?: string; markRead?: boolean;
 }) {
   await ensureWhatsAppInboxSchema();
   const sql = connection();
@@ -358,7 +368,7 @@ export async function updateWhatsAppConversation(id: string, data: {
     if (data.lockAgentId) {
       const locked = await tx`
         UPDATE crm_whatsapp_conversations SET locked_by = ${data.lockAgentId}, locked_until = NOW() + INTERVAL '2 minutes',
-          assigned_agent_id = COALESCE(assigned_agent_id, ${data.lockAgentId}), ai_enabled = CASE WHEN ${access.manualPause===true} THEN ai_enabled ELSE FALSE END, updated_at = NOW()
+          assigned_agent_id = COALESCE(assigned_agent_id, ${data.lockAgentId}), ai_enabled = FALSE, ai_assist_assigned=FALSE, mia_activation=jsonb_build_object('mode','human','humanAt',NOW(),'actorId',${data.lockAgentId}::text), updated_at = NOW()
         WHERE id = ${id} AND (reply_send_token IS NULL OR locked_until<NOW()) AND (locked_by IS NULL OR locked_by = ${data.lockAgentId} OR locked_until < NOW()) RETURNING id
       `;
       if (!locked[0]) throw new Error("Otro agente está atendiendo esta conversación.");
@@ -371,7 +381,13 @@ export async function updateWhatsAppConversation(id: string, data: {
       await tx`UPDATE crm_whatsapp_conversations SET assigned_agent_id = ${data.assignedAgentId}, locked_by = NULL, locked_until = NULL, updated_at = NOW() WHERE id = ${id}`;
       await tx`UPDATE crm_leads SET assigned_agent_id = ${data.assignedAgentId}, updated_at = NOW() WHERE id = (SELECT lead_id FROM crm_whatsapp_conversations WHERE id = ${id})`;
     }
-    if (data.aiEnabled !== undefined) await tx`UPDATE crm_whatsapp_conversations SET ai_enabled = ${data.aiEnabled}, updated_at = NOW() WHERE id = ${id}`;
+    if(data.explicitMiaActivation&&data.aiEnabled===true){
+      await setMiaManualActivation(tx,id,true,data.ownerActorId);
+    }else if(data.aiEnabled===false){
+      await setMiaManualActivation(tx,id,false,data.ownerActorId);
+    }else if(data.aiEnabled===true){
+      await tx`UPDATE crm_whatsapp_conversations SET ai_enabled=TRUE,updated_at=NOW() WHERE id=${id} AND COALESCE(mia_activation->>'mode','') NOT IN ('human','manual_pause','legacy_human')`;
+    }
     if(data.aiAssistAssigned!==undefined)await tx`UPDATE crm_whatsapp_conversations SET ai_assist_assigned=${data.aiAssistAssigned},updated_at=NOW() WHERE id=${id}`;
     if (data.status) await tx`UPDATE crm_whatsapp_conversations SET status = ${data.status}, updated_at = NOW() WHERE id = ${id}`;
     if (data.markRead) await tx`UPDATE crm_whatsapp_conversations SET unread_count = 0, updated_at = NOW() WHERE id = ${id}`;

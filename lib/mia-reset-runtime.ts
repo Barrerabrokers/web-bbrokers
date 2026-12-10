@@ -1,3 +1,4 @@
+import { prepareMiaConversation, miaConversationResume } from '@/lib/mia-conversation-activation';
 import { classifyMiaDialogue } from '@/lib/mia-dialogue-intent';
 import { miaContactDeferred } from '@/lib/mia-deferred-contact';
 import { meetingIntent } from '@/lib/mia-meeting-policy';
@@ -40,7 +41,7 @@ export function miaResetHistory(messages: Message[], resetAt: string) {
 }
 export async function generateMiaResetReply(conversationId: string, messages: Message[], loadContext: () => Promise<Record<string, unknown>>): Promise<string | null> {
   const config = await getMiaResetConfig();
-  const history = miaResetHistory(messages, config.resetAt);
+  let history = miaResetHistory(messages, config.resetAt);
   const last = history.at(-1);
   if (!last || last.direction !== 'inbound' || Date.parse(last.createdAt) < Date.now() - 23*60*60*1000 ||
     /(?:no me contact|no me escrib|no quiero recibir|darme de baja)/i.test(last.content)) return null;
@@ -54,6 +55,14 @@ export async function generateMiaResetReply(conversationId: string, messages: Me
   }
   const publicMode=config.audience==='all'&&Number.isFinite(Date.parse(config.activatedAt||''));
   if(publicMode&&!sandbox&&Date.parse(last.createdAt)<Date.parse(config.activatedAt!))return null;
+  let resume=false;
+  if(!sandbox){
+    const activation=await prepareMiaConversation(conversationId,last.id);
+    if(!activation.allowed)return null;
+    resume=activation.resume;
+    // A runtime reset is not permission to erase a customer's existing conversation.
+    history=messages.filter(m=>!['cleared','failed','error'].includes(m.status)).map(m=>m.status==='historical'?{...m,status:'recovered'}:m);
+  }
   if (sandbox || publicMode) {
     const trial = await getMiaTrialConfig();
     const guidance = await getMiaGuidance();
@@ -75,6 +84,7 @@ export async function generateMiaResetReply(conversationId: string, messages: Me
       const dialogue = sandbox&&trial.startedAt ? history.filter(m => Date.parse(m.createdAt) >= Date.parse(trial.startedAt!)) : history;
       if (!dialogue.length || dialogue.at(-1)?.direction !== 'inbound') return null;
       const dialogueKind=classifyMiaDialogue(last.content,previousReply).kind;
+      if(resume&&!['pause','customer_data'].includes(dialogueKind))return recordStructuredReply(await miaConversationResume(conversationId));
       const meeting=!['pause','customer_data'].includes(dialogueKind)&&dialogue.some(m=>m.direction==='outbound')?await replyMiaMeeting(conversationId,dialogue):null;
       if(meeting){
         if(!sandbox)await recordMiaMeetingInterest(conversationId,last.id).catch(()=>console.warn('mia-interest-sync-unavailable'));
@@ -119,8 +129,9 @@ export async function finishMiaPublicHandoff(conversationId:string,customerText:
          AND incoming.status NOT IN ('historical','cleared') ORDER BY incoming.created_at DESC,incoming.id DESC LIMIT 1`;
       if(turn?.customer_text!==customerText||!miaHumanHandoffRequested(customerText,turn.previous_reply))return;
     }
-    await sql`UPDATE crm_whatsapp_conversations c SET ai_enabled=FALSE,updated_at=NOW()
+    await sql`UPDATE crm_whatsapp_conversations c SET ai_enabled=FALSE,ai_assist_assigned=FALSE,mia_activation=jsonb_build_object('mode','human','humanAt',NOW()),updated_at=NOW()
     WHERE c.id=${conversationId} AND c.id::text<>COALESCE((SELECT value::jsonb->>'testConversationId' FROM crm_whatsapp_agent_settings WHERE key='mia-runtime-v2'),'')
-      AND EXISTS(SELECT 1 FROM crm_whatsapp_agent_settings WHERE key='mia-runtime-v2' AND value::jsonb->>'audience'='all')`;}
+      AND EXISTS(SELECT 1 FROM crm_whatsapp_agent_settings WHERE key='mia-runtime-v2' AND value::jsonb->>'audience'='all')`;
+    await (await import('./mia-handoff-summary')).recordMiaHandoffSummary(conversationId,sql);}
   finally {await releaseSharedDatabase(sql);}
 }

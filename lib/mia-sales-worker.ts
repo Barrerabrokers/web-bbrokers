@@ -1,3 +1,4 @@
+import { prepareMiaConversation } from '@/lib/mia-conversation-activation';
 import { assertWhatsAppRegistered, recordWhatsAppRegistrationFailure } from '@/lib/whatsapp-registration';
 import { checkWhatsAppRegistrationError } from '@/lib/whatsapp-send';
 import { reconcileMiaLeadStatuses } from './mia-lead-status';
@@ -94,7 +95,9 @@ export async function deliverWhatsApp(sql:any,lead:any,config:any,job:any){
  if(!miaAccessAllows(await getMiaAccess(),id))throw Error('MIA está pausada o este chat no está autorizado en su configuración.');
  const [conversation]=await sql`SELECT * FROM crm_whatsapp_conversations WHERE id=${id}`;
  if(!conversation?.ai_enabled||conversation.status!=='open'||conversation.assigned_agent_id!==config.agent_id)throw Error('La conversación está pausada, cerrada o reasignada.');
- const token=await claimWhatsAppHumanSend(id,config.agent_id);
+ const eligibility=await prepareMiaConversation(id);
+ if(!eligibility.allowed||eligibility.resume)throw Error('La conversación requiere continuidad o está a cargo de un humano; no se envía apertura automática.');
+ const token=await claimWhatsAppHumanSend(id,config.agent_id,true);
  try{
   let providerId:string,content=job.content;
   if(textWindow)providerId=await sendWhatsAppText(conversation.phone,content,firstContactWhatsAppPhoneId(),'ai');

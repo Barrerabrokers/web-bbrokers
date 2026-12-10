@@ -1,3 +1,5 @@
+import { miaGuidedIntake, miaIntakeQuestion } from '@/lib/mia-guided-intake';
+import { isMiaResumeOpening } from '@/lib/mia-activation-policy';
 import { miaEntryOpening, miaEntryListFact, miaOpeningButtons, MIA_EMPTY_OPENING } from '@/lib/mia-entry-opening';
 import { resolveMiaProject, selectMiaProject, clearMiaProject, miaOtherProject, miaProjectList, miaProjectFact, miaRepeatedQuestion } from '@/lib/mia-project-resolution';
 import { classifyMiaDialogue, miaArgentinaTomorrow, miaContactHour, miaPersonalAcknowledgement, miaResumeRequested } from '@/lib/mia-dialogue-intent';
@@ -26,7 +28,7 @@ import type { MeetingState } from '@/lib/mia-meeting-policy';
 type Message={id?:string;direction:string;content:string;status?:string;createdAt?:string};
 export type ValueFirstOptions=AgentOptions&{offerMeeting?:()=>Promise<{reply:string;state:MeetingState}|null>};
 const priceRequested=(text:string)=>/^ver disponibilidad$/i.test(text.trim())||/\b(?:precios?|valores?|costos?|cotiza\w*)\b|cu[aá]nto (?:sale|cuesta|vale|est[aá]|es)/i.test(text);
-const paymentRequested=(text:string)=>!/^(?:tengo|dispongo|cuento con|mi presupuesto|puedo (?:pagar|dar)|hasta|presupuesto)\b/i.test(text.trim())&&/c[oó]mo se paga|forma de pago|financia|anticipo|cuota/i.test(text);
+const paymentRequested=(text:string)=>!/^anticipo\s*(?:USD|U\$S|ARS)?\s*\d/i.test(text.trim())&&!/^(?:tengo|dispongo|cuento con|mi presupuesto|puedo (?:pagar|dar)|hasta|presupuesto)\b/i.test(text.trim())&&/c[oó]mo se paga|forma de pago|financia|anticipo|cuota/i.test(text);
 function benefit(p:MiaOpportunity,text:string,purpose:AgentMemory['preferences']['purpose']){
  if(/garage|cochera|auto/i.test(text))return p.garage===true?`${p.name} figura con garage en la planilla; podemos revisar una opción con cochera.`:p.garage===false?`${p.name} figura sin garage en la planilla.`:`La planilla no confirma garage para ${p.name}.`;
  if(p.months===0)return `${p.name}, en ${p.neighborhood}, figura con entrega de 0 meses: ${purpose==='living'?'puede servirte si priorizás mudarte pronto; el asesor verifica la fecha efectiva':'permite evaluar renta sin esperar una obra; el asesor verifica la unidad y si está lista para alquilar'}.`;
@@ -100,9 +102,14 @@ export async function runMiaValueFirst(messages:Message[],_config:MiaTrialConfig
  try{catalog=await loadMiaOpportunities();}catch{if(!replies.length)return persist(await opening());return persist('No tengo la lista vigente ahora, te lo confirmo. ¿Querés que revisemos la disponibilidad con un asesor?');}
  memory=recoverMiaForm(memory,messages,crmForm,catalog);
  memory=recoverMiaStatedPreferences(memory,messages,catalog);
+ if(miaIntakeQuestion(previous)&&/anticipo/.test(previous)&&!/[¿?]/.test(text)&&/(?:anticipo\s*(?:USD|ARS|U\$S)?\s*\d|^(?:USD|ARS|U\$S)?\s*\d)/i.test(text)){
+  memory.form={...memory.form,budget:text};memory=recoverMiaForm(memory,[],{},catalog);
+ }
+ if(miaIntakeQuestion(previous)&&/plazo/.test(previous)&&/\b(?:meses?|semanas?|dias?|inmediato|ahora)\b/.test(normal))memory.form={...memory.form,timeline:text};
+ const guided=(purposeAnswer&&previous===MIA_EMPTY_OPENING)||miaIntakeQuestion(previous)||(isMiaResumeOpening(previous)&&/^(si(?: seguimos)?|dale|ok|perfecto)$/.test(normal))||(replies.some(miaIntakeQuestion)||replies.some(isMiaResumeOpening)||replies.includes(MIA_EMPTY_OPENING))&&/¿Cuál|¿Preferís alguno/.test(previous);
  const explicit=/full[ _]name\s*:|presupuesto\s*:/i.test(text)?undefined:resolveMiaProject(text,catalog);
  if(miaOtherProject(text)){clearMiaProject(memory);return persist(miaProjectList(catalog,true));}
- if(explicit){selectMiaProject(memory,explicit);if(priceRequested(text)||paymentRequested(text))return persist(await miaEntryFinancing(explicit)+' ¿Querés revisar este plan con un agente comercial?');if(!/brochure|folleto|carpeta|reserva|garage|cochera|entrega|direcci[oó]n|ubicaci[oó]n|d[oó]nde|amenities|pileta|balc[oó]n|orientaci[oó]n|unidad|ambientes?|dormitorio/i.test(text))return persist(miaProjectFact(explicit)+' ¿Querés que revisemos el plan de pago?');}
+ if(explicit){selectMiaProject(memory,explicit);if(priceRequested(text)||paymentRequested(text))return persist(await miaEntryFinancing(explicit)+' ¿Querés revisar este plan con un agente comercial?');if(!guided&&!/brochure|folleto|carpeta|reserva|garage|cochera|entrega|direcci[oó]n|ubicaci[oó]n|d[oó]nde|amenities|pileta|balc[oó]n|orientaci[oó]n|unidad|ambientes?|dormitorio/i.test(text))return persist(miaProjectFact(explicit)+' ¿Querés que revisemos el plan de pago?');}
  if(memory.projectSelection==='selected'&&memory.confirmedProject&&!memory.searchNeighborhood){memory.preferences.projects=[memory.confirmedProject.name];memory.preferences.neighborhoods=[];}
  if(memory.projectSelection==='cleared'){memory.preferences.projects=[];if(!memory.searchNeighborhood)memory.preferences.neighborhoods=[];}
  const requestedZone=miaRequestedNeighborhood(text,catalog);
@@ -115,6 +122,7 @@ export async function runMiaValueFirst(messages:Message[],_config:MiaTrialConfig
  if(!miaClearName(memory.form?.name)&&/¿Cómo te llamo\?/.test(previous)&&!/^(si|no|ok|dale)$/.test(normal)&&/^(?:me llamo |soy )?[\p{L}][\p{L} .'-]{1,100}$/u.test(text.trim())&&!purposeAnswer&&!/\b(busco|quiero|tiene|en|para|presupuesto)\b/.test(normal)&&normal.split(' ').length<=4){
   memory.form={...memory.form,name:text.trim().replace(/^(?:me llamo|soy)\s+/i,'')};
  }
+ if(guided&&!priceRequested(text)&&!paymentRequested(text))return persist(miaGuidedIntake(memory,catalog));
  if(!replies.length&&!explicit&&!purposeAnswer)return persist(await opening());
  if(normal==='ver disponibilidad'||(/^(si|dale|ok|perfecto)$/.test(normal)&&miaOpeningButtons(previous)?.[0]?.id==='mia_entry_availability')){
   const fact=await miaEntryListFact(memory,catalog);

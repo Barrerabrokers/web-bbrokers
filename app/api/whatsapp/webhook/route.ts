@@ -1,3 +1,4 @@
+import { prepareMiaConversation } from '@/lib/mia-conversation-activation';
 import { recordMiaEntryIntention } from '@/lib/mia-entry-intention';
 import { miaEntryButtonText } from '@/lib/mia-entry-opening';
 import { WhatsAppRegistrationError } from '@/lib/whatsapp-send';
@@ -53,10 +54,11 @@ export async function POST(request: NextRequest) {
         if (!content) continue;
         const conversation = await ensureWhatsAppContact(message.from, names.get(message.from) || "", value.metadata?.phone_number_id, content);
         if (!conversation) continue;
-        const inserted = await saveWhatsAppMessage({ conversationId: conversation.id, whatsappMessageId: message.id, direction: "inbound", senderType: "customer", content });
+        const inserted = await saveWhatsAppMessage({ conversationId: conversation.id, whatsappMessageId: message.id, direction: "inbound", senderType: "customer", content, createdAt: new Date(Number(message.timestamp || 0) * 1000 || Date.now()).toISOString() });
         if (inserted) await recordMiaEntryIntention(conversation.id,message.id,content);
         if (inserted && conversation.leadId) await createCrmActivity({ leadId: conversation.leadId, type: "whatsapp", title: `Respuesta por WhatsApp de ${conversation.contactName || conversation.phone}`, body: content, scheduledAt: new Date(Number(message.timestamp || 0) * 1000 || Date.now()).toISOString(), externalSource: "whatsapp_inbound", externalId: message.id });
-        if (!inserted || conversation.businessPhoneNumberId !== firstContactWhatsAppPhoneId() || !conversation.aiEnabled || conversation.status === "closed") continue;
+        if (!inserted || conversation.businessPhoneNumberId !== firstContactWhatsAppPhoneId() || conversation.status === "closed") continue;
+        if(!(await prepareMiaConversation(conversation.id,message.id)).allowed)continue;
         const receivedAt=Date.now();
         await queueWhatsAppAiRetry(conversation.id,message.id,{notBefore:new Date(receivedAt+WHATSAPP_REPLY_DELAY_MS),reason:'reply_delay'});
         if(conversation.lockedUntil&&Date.parse(conversation.lockedUntil)>Date.now())continue;

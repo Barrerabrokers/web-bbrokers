@@ -49,7 +49,7 @@ export async function startMiaSalesPilot(actor:string,ids:string[]){
   const run=randomUUID();
   await tx`UPDATE crm_mia_sales_control SET enabled=TRUE,run_id=${run},started_at=NOW(),updated_by=${actor} WHERE id=TRUE`;
   for(const lead of leads){
-   await tx`UPDATE crm_whatsapp_conversations SET ai_enabled=TRUE,ai_assist_assigned=TRUE,status='open',assigned_agent_id=${c.agent_id} WHERE lead_id=${lead.id} AND channel='whatsapp' AND business_phone_number_id=${firstContactWhatsAppPhoneId()} AND (locked_until IS NULL OR locked_until<NOW())`;
+   await tx`UPDATE crm_whatsapp_conversations SET ai_enabled=TRUE,ai_assist_assigned=TRUE,status='open',assigned_agent_id=${c.agent_id} WHERE COALESCE(mia_activation->>'mode','') NOT IN ('human','manual_pause','legacy_human') AND lead_id=${lead.id} AND channel='whatsapp' AND business_phone_number_id=${firstContactWhatsAppPhoneId()} AND (locked_until IS NULL OR locked_until<NOW())`;
    const content=miaSalesOpening(lead.first_name,lead.project);
    await tx`INSERT INTO crm_mia_sales_enrollments(lead_id,run_id,original_status) VALUES(${lead.id},${run},${lead.status})`;
    for(const channel of ['email','whatsapp'])await tx`INSERT INTO crm_mia_sales_jobs(id,run_id,lead_id,channel,kind,source_key,subject,content,due_at)
@@ -68,7 +68,7 @@ export async function pauseMiaSalesPilot(actor:string,enabled:boolean){
    const paused=await tx`UPDATE crm_whatsapp_conversations c SET ai_enabled=FALSE,updated_at=NOW() WHERE c.lead_id IN(SELECT lead_id FROM crm_mia_sales_enrollments WHERE run_id=${c.run_id}) AND c.assigned_agent_id=${c.agent_id} AND c.ai_enabled RETURNING c.id`;
    await tx`UPDATE crm_mia_sales_control SET enabled=FALSE,updated_by=${actor},paused_at=NOW(),paused_ai_ids=${paused.map(row=>row.id)}::uuid[] WHERE id=TRUE`;
   }else{
-   await tx`UPDATE crm_whatsapp_conversations SET ai_enabled=TRUE,updated_at=NOW() WHERE id=ANY(${c.paused_ai_ids}::uuid[]) AND assigned_agent_id=${c.agent_id} AND updated_at=${c.paused_at} AND lead_id IN(SELECT lead_id FROM crm_mia_sales_enrollments WHERE run_id=${c.run_id} AND state='working')`;
+   await tx`UPDATE crm_whatsapp_conversations SET ai_enabled=TRUE,updated_at=NOW() WHERE COALESCE(mia_activation->>'mode','') NOT IN ('human','manual_pause','legacy_human') AND id=ANY(${c.paused_ai_ids}::uuid[]) AND assigned_agent_id=${c.agent_id} AND updated_at=${c.paused_at} AND lead_id IN(SELECT lead_id FROM crm_mia_sales_enrollments WHERE run_id=${c.run_id} AND state='working')`;
    await tx`UPDATE crm_mia_sales_control SET enabled=TRUE,updated_by=${actor},paused_at=NULL,paused_ai_ids='{}' WHERE id=TRUE`;
   }
  });return {enabled};}finally{await sql.end();}

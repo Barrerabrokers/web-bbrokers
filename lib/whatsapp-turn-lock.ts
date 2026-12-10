@@ -3,10 +3,12 @@ import { getSharedDatabase, releaseSharedDatabase } from '@/lib/database-pool';
 import { ensureWhatsAppInboxSchema } from '@/lib/whatsapp-inbox';
 import { firstContactWhatsAppPhoneId } from '@/lib/whatsapp-inbox-scope';
 /** Claims only the sending phase. An administrator can intervene while the AI is thinking. */
-export async function claimWhatsAppHumanSend(conversationId:string,actor:string) {
+export async function claimWhatsAppHumanSend(conversationId:string,actor:string,automated=false) {
   await ensureWhatsAppInboxSchema();const sql=getSharedDatabase(),token=randomUUID();
-  try {const rows=await sql`UPDATE crm_whatsapp_conversations SET reply_send_token=${token},locked_by=${actor},locked_until=NOW()+INTERVAL '2 minutes'
-    WHERE id=${conversationId} AND (reply_send_token IS NULL OR locked_until<NOW())
+  try {const rows=await sql`UPDATE crm_whatsapp_conversations SET reply_send_token=${token},locked_by=${actor},locked_until=NOW()+INTERVAL '2 minutes',
+      ai_enabled=CASE WHEN ${automated} THEN ai_enabled ELSE FALSE END,
+      mia_activation=CASE WHEN ${automated} THEN mia_activation ELSE jsonb_build_object('mode','human','humanAt',NOW(),'actorId',${actor}::text) END
+    WHERE id=${conversationId} AND (NOT ${automated} OR (ai_enabled AND mia_activation->>'mode'='active' AND COALESCE((mia_activation->>'resumePending')::boolean,FALSE)=FALSE)) AND (reply_send_token IS NULL OR locked_until<NOW())
       AND (locked_by IS NULL OR locked_by=${actor} OR locked_until IS NULL OR locked_until<NOW()) RETURNING id`;
     if(!rows.length)throw new Error('Se está enviando otro mensaje en este chat. Reintentá en unos segundos.');return token;
   }finally{await releaseSharedDatabase(sql);}
@@ -25,6 +27,7 @@ export async function claimWhatsAppAiSend(conversationId:string,inboundMessageId
           AND sent.created_at>=COALESCE((SELECT (s.value::jsonb->>'resetAt')::timestamptz FROM crm_whatsapp_agent_settings s WHERE s.key='mia-runtime-v2'),'2026-10-19T00:00:00Z'::timestamptz))
       )
  AND c.ai_enabled AND c.status='open' AND c.channel='whatsapp'
+      AND (c.mia_activation->>'mode'='active' OR c.id::text=(SELECT value::jsonb->>'testConversationId' FROM crm_whatsapp_agent_settings WHERE key='mia-runtime-v2'))
       AND c.business_phone_number_id=${firstContactWhatsAppPhoneId()}
       AND (c.locked_until IS NULL OR c.locked_until<NOW()) AND (c.reply_send_token IS NULL OR c.locked_until<NOW())
       AND ${inboundMessageId}=(SELECT whatsapp_message_id FROM crm_whatsapp_messages m WHERE m.conversation_id=c.id AND m.status<>'historical' ORDER BY m.created_at DESC,m.id DESC LIMIT 1)
