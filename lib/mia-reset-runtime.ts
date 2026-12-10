@@ -1,3 +1,4 @@
+import { classifyMiaDialogue } from '@/lib/mia-dialogue-intent';
 import { miaContactDeferred } from '@/lib/mia-deferred-contact';
 import { meetingIntent } from '@/lib/mia-meeting-policy';
 import { replyMiaMeeting } from '@/lib/mia-meetings';
@@ -73,7 +74,8 @@ export async function generateMiaResetReply(conversationId: string, messages: Me
       if(publicMode&&!sandbox&&miaHumanHandoffRequested(last.content,previousReply))return recordStructuredReply('Claro, un agente comercial va a continuar con tu consulta por este chat.');
       const dialogue = sandbox&&trial.startedAt ? history.filter(m => Date.parse(m.createdAt) >= Date.parse(trial.startedAt!)) : history;
       if (!dialogue.length || dialogue.at(-1)?.direction !== 'inbound') return null;
-      const meeting=dialogue.some(m=>m.direction==='outbound')?await replyMiaMeeting(conversationId,dialogue):null;
+      const dialogueKind=classifyMiaDialogue(last.content,previousReply).kind;
+      const meeting=!['pause','customer_data'].includes(dialogueKind)&&dialogue.some(m=>m.direction==='outbound')?await replyMiaMeeting(conversationId,dialogue):null;
       if(meeting){
         if(!sandbox)await recordMiaMeetingInterest(conversationId,last.id).catch(()=>console.warn('mia-interest-sync-unavailable'));
         return recordStructuredReply(meeting.reply);

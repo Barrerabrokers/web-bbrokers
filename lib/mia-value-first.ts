@@ -1,3 +1,4 @@
+import { classifyMiaDialogue, miaArgentinaTomorrow, miaContactHour, miaPersonalAcknowledgement, miaResumeRequested } from '@/lib/mia-dialogue-intent';
 import { miaRequestedNeighborhood, miaNeighborhoodOptions, miaBudgetComparison } from '@/lib/mia-context-search';
 import { readMiaLearnings, recordMiaLearningTurn, miaLearningProfile } from '@/lib/mia-learnings';
 import { MIA_SALES_PRINCIPLES, learnMiaSalesNeeds, miaProjectBenefit, miaTrustReply, miaNeedBenefit } from '@/lib/mia-sales-principles';
@@ -35,8 +36,10 @@ export async function runMiaValueFirst(messages:Message[],_config:MiaTrialConfig
  if(options.conversationId&&options.scope)memory=await readAgentMemory(options.conversationId,options.scope);
  const last=messages.filter(m=>m.direction==='inbound').at(-1),text=miaCustomerText(last?.content||''),normal=normalizeMiaSearch(text);
  const replies=messages.filter(m=>m.direction==='outbound'&&!['failed','error','cleared','historical'].includes(m.status||'')).map(m=>m.content),previous=replies.at(-1)||'';
+ const dialogue=classifyMiaDialogue(text,previous);
  let deferred=miaContactDeferred(messages)||memory.deferredContact?.active===true;
- const persist=async(reply:string,meetingState?:MeetingState)=>{reply=miaHumanCommercialText(reply);if(reply===previous&&deferred)reply='Lo vemos con calma, respetando lo que ya me contaste. Podemos seguir por acá cuando quieras.';else if(reply===previous)reply=/precio|direcci[oó]n/i.test(text)?'Te confirmo el dato solicitado: '+reply:'No tengo ese dato ahora, te lo confirmo. ¿Querés que lo revisemos con un asesor?';reply=validateMiaSalesReply(reply);if(options.conversationId&&options.scope&&last?.id){const saved=await writeAgentMemory(options.conversationId,options.scope,last.id,memory,options.persistProfile!==false).catch(()=>false);if((!saved||options.persistProfile===false)&&reply.startsWith('Registré tu pedido'))reply='Podemos retomar por este WhatsApp cuando quieras. El seguimiento con un agente comercial queda por confirmar.';}else if(reply.startsWith('Registré tu pedido'))reply='Podemos retomar por este WhatsApp más adelante con un agente comercial. No hace falta coordinar una visita ahora.';if(options.conversationId&&last?.id&&options.persistProfile!==false)await recordMiaLearningTurn(options.conversationId,last.id,memory,reply,learning.rules.map(r=>r.id)).catch(()=>console.warn('mia-learning-record-pending'));return {reply,memory,meetingState};};
+ const persist=async(reply:string,meetingState?:MeetingState)=>{reply=miaHumanCommercialText(reply);if(reply===previous&&deferred)reply='Lo vemos con calma, respetando lo que ya me contaste. Podemos seguir por acá cuando quieras.';else if(reply===previous&&dialogue.kind==='project_question')reply='Te confirmo el dato solicitado: '+reply;
+ if(dialogue.kind!=='project_question'&&/no tengo ese dato ahora/i.test(reply))reply=dialogue.kind==='customer_data'?miaPersonalAcknowledgement(memory):'Tengo en cuenta tu consulta. ¿Querés que un asesor revise las opciones que encajan con tu búsqueda?';reply=validateMiaSalesReply(reply);if(options.conversationId&&options.scope&&last?.id){const saved=await writeAgentMemory(options.conversationId,options.scope,last.id,memory,options.persistProfile!==false).catch(()=>false);if(!saved&&options.persistProfile!==false&&(dialogue.kind==='pause'||Object.keys(dialogue.facts).length||memory.deferredContact?.followUp?.modifiedByInboundId===last.id))throw Error('No se pudo guardar el estado del diálogo');if((!saved||options.persistProfile===false)&&reply.startsWith('Registré tu pedido'))reply='Podemos retomar por este WhatsApp cuando quieras. El seguimiento con un agente comercial queda por confirmar.';}else if(reply.startsWith('Registré tu pedido'))reply='Podemos retomar por este WhatsApp más adelante con un agente comercial. No hace falta coordinar una visita ahora.';if(options.conversationId&&last?.id&&options.persistProfile!==false)await recordMiaLearningTurn(options.conversationId,last.id,memory,reply,learning.rules.map(r=>r.id)).catch(()=>console.warn('mia-learning-record-pending'));return {reply,memory,meetingState};};
  const close=async(prefix:string)=>{
   if(deferred)return persist(prefix+'\nPodemos retomarlo más adelante, a tu ritmo.');
   const offer=options.offerMeeting?await options.offerMeeting().catch(()=>null):null;
@@ -57,6 +60,29 @@ export async function runMiaValueFirst(messages:Message[],_config:MiaTrialConfig
   return miaPersonalizedOpening(memory.form||{});
  };
  const learning=options.conversationId&&options.persistProfile!==false?await readMiaLearnings(miaLearningProfile(memory)):{rules:[],examples:[]};
+ memory.lastDialogueKind=dialogue.kind;
+ if(Object.keys(dialogue.facts).length)memory.personalFacts={...memory.personalFacts,...dialogue.facts};
+ if(memory.personalFacts?.objective)memory.preferences.purpose=memory.personalFacts.objective==='inversion'?'investment':'living';
+ if(miaResumeRequested(text)&&memory.deferredContact){memory.deferredContact.active=false;deferred=false;}
+ if(dialogue.kind==='pause'){
+  const at=last?.createdAt||new Date().toISOString(),day=miaArgentinaTomorrow(at),hour=miaContactHour(text);
+  const old=memory.deferredContact?.active?memory.deferredContact.followUp:undefined;
+  memory.deferredContact={active:true,requestedAt:at,requestedText:text,confirmed:true,followUp:{day,scheduledAt:new Date(day+'T'+(hour||'09:00')+':00-03:00').toISOString(),timeConfirmed:!!hour,sourceInboundId:old?.sourceInboundId||last?.id||at,modifiedByInboundId:last?.id||at}};
+  deferred=true;
+  return persist(hour?'Claro, dejamos la conversación para mañana a las '+hour+'.':'Claro, dejamos la conversación para '+(/manana/.test(dialogue.normalized)?'mañana':'más adelante')+'. '+(/manana/.test(dialogue.normalized)?'¿A qué hora te viene bien que retomemos?':'¿Qué día y horario te viene bien que retomemos?'));
+ }
+ if(deferred&&memory.deferredContact?.followUp&&/hora|horario/.test(previous)){
+  const hour=miaContactHour(text);
+  if(hour){const follow=memory.deferredContact.followUp;follow.scheduledAt=new Date(follow.day+'T'+hour+':00-03:00').toISOString();follow.timeConfirmed=true;follow.modifiedByInboundId=last?.id||last?.createdAt||new Date().toISOString();return persist('Perfecto, el seguimiento queda para el '+follow.day.split('-').reverse().join('/')+' a las '+hour+'. No seguimos con la consulta ahora.');}
+ }
+ const personalReply=dialogue.kind==='customer_data'&&(dialogue.facts.residence||dialogue.facts.objective==='segunda_vivienda'||!purposeAnswer);
+ if(personalReply){
+  const ack=miaPersonalAcknowledgement(memory);
+  return persist(ack+(deferred?' Lo retomamos cuando te venga bien.':' ¿Querés que coordinemos una visita virtual con un asesor?'));
+ }
+ // While paused, acknowledgements and extra personal data do not restart qualification.
+ if(deferred&&dialogue.kind==='answer'&&!miaResumeRequested(text))return persist('De acuerdo, mantenemos la pausa. Cuando quieras retomar, seguimos por acá.');
+
 
  if(/^(si|dale|ok|perfecto)$/.test(normal)&&previous.startsWith('Podemos dejar la búsqueda abierta')){
   memory.deferredContact={active:true,requestedAt:last?.createdAt||new Date().toISOString(),requestedText:previous+' Respuesta del cliente: '+text,confirmed:true};deferred=true;

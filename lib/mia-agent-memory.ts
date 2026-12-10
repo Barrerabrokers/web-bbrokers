@@ -1,3 +1,4 @@
+import { persistMiaDialogueState } from '@/lib/mia-dialogue-store';
 import { randomUUID } from 'crypto';
 import { persistMiaCommercialProfile } from '@/lib/mia-commercial-profile';
 import { getSharedDatabase, releaseSharedDatabase } from '@/lib/database-pool';
@@ -32,13 +33,14 @@ export async function writeAgentMemory(conversationId:string,scope:string,inboun
     }
    }
   }
+  if(persistProfile)await persistMiaDialogueState(tx,conversationId,inboundId,validated);
   if(persistProfile)await persistMiaCommercialProfile(tx,conversationId,inboundId,validated.preferences,validated.pendingQuestions,validated.deliveryPreference);
   if(persistProfile&&validated.deferredContact){
     const [conversation]=await tx`SELECT lead_id FROM crm_whatsapp_conversations WHERE id=${conversationId}`;
     if(conversation?.lead_id){
      const hold=JSON.stringify(validated.deferredContact),holdKey='mia-contact-hold:'+conversation.lead_id;
      await tx`INSERT INTO crm_whatsapp_agent_settings(key,value) VALUES(${holdKey},${hold}) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_at=NOW()`;
-     if(validated.deferredContact.active&&validated.deferredContact.confirmed){
+     if(validated.deferredContact.active&&validated.deferredContact.confirmed&&!validated.deferredContact.followUp){
       const key='mia-deferred-contact:'+conversationId+':'+validated.deferredContact.requestedAt;
       const body='Pedido del cliente: '+validated.deferredContact.requestedText+'. Retomar por este WhatsApp con un agente comercial. Confirmar fecha antes de reactivar seguimiento automático. Preferencias: '+JSON.stringify(validated.preferences);
       await tx`INSERT INTO crm_activities(id,lead_id,type,title,body,external_source,external_id) VALUES(${randomUUID()},${conversation.lead_id},'nota','MIA: retomar más adelante',${body},'mia_deferred_contact',${key}) ON CONFLICT(external_source,external_id) WHERE external_source IS NOT NULL AND external_id IS NOT NULL DO NOTHING`;
