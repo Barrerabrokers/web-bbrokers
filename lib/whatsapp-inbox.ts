@@ -1,3 +1,5 @@
+import { ensureCampaignMessagesSchema } from '@/lib/campaign-messages';
+import { deliverWhatsAppImageLink } from '@/lib/whatsapp-send';
 import { setMiaManualActivation } from '@/lib/mia-conversation-activation';
 import { MIA_ACTIVATION_BACKFILL, isMiaResumeOpening } from '@/lib/mia-activation-policy';
 import { miaOpeningButtons } from '@/lib/mia-entry-opening';
@@ -63,6 +65,7 @@ function connection() {
 
 let schemaPromise: Promise<void> | null = null;
 export async function ensureWhatsAppInboxSchema() {
+  await ensureCampaignMessagesSchema();
   if (schemaPromise) return schemaPromise;
   schemaPromise = (async () => {
     const sql = connection();
@@ -456,4 +459,13 @@ export async function generateWhatsAppAiReply(messages: WhatsAppMessage[]): Prom
   if (!id || !miaAccessAllows(await getMiaAccess(), id)) return null;
   const history = await listWhatsAppMessages(id, null);
   return generateMiaResetReply(id, history, () => loadWhatsAppLeadContext(id));
+}
+
+export async function sendWhatsAppCampaignImage(phone:string,link:string,caption:string,businessPhoneNumberId?:string) {
+ const saved=await getWhatsAppChannelCredentials();
+ const sender=selectWhatsAppSender(businessPhoneNumberId,{token:process.env.WHATSAPP_ACCESS_TOKEN||saved?.accessToken||process.env.META_ACCESS_TOKEN,phoneNumberId:process.env.WHATSAPP_PHONE_NUMBER_ID||saved?.phoneNumberId},process.env.WHATSAPP_TEST_ACCESS_TOKEN);
+ const version=process.env.WHATSAPP_GRAPH_VERSION||'v23.0';
+ await assertWhatsAppRegistered(sender,version);
+ try{return await deliverWhatsAppImageLink(sender,phone,link,caption,version);}
+ catch(error){await recordWhatsAppRegistrationFailure(error,phone,caption,'ai');throw error;}
 }

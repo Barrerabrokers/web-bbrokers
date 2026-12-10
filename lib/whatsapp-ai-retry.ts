@@ -1,8 +1,8 @@
+import { deliverMiaReply } from '@/lib/mia-campaign-delivery';
 import { WhatsAppRegistrationError } from '@/lib/whatsapp-send';
 import { getWhatsAppRegistrationStatus } from '@/lib/whatsapp-registration';
 import { waitForWhatsAppReplyDelay } from '@/lib/whatsapp-reply-delay';
 import { finishMiaPublicHandoff } from '@/lib/mia-reset-runtime';
-import { splitMiaReplyMessages } from '@/lib/mia-reply-messages';
 import { canMiaContinue } from '@/lib/whatsapp-mia-conversation';
 import { claimWhatsAppAiSend, releaseWhatsAppSend } from '@/lib/whatsapp-turn-lock';
 import { firstContactWhatsAppPhoneId } from "@/lib/whatsapp-inbox-scope";
@@ -40,10 +40,7 @@ export async function processWhatsAppAiRetries() {
         if(!sendToken){await sql`UPDATE crm_whatsapp_ai_retry SET state='pending',next_attempt_at=NOW()+INTERVAL '1 minute' WHERE message_id=${job.message_id}`;continue;}
         await sql`UPDATE crm_whatsapp_ai_retry SET state='review' WHERE message_id=${job.message_id}`;
         sending=true;
-        for (const part of splitMiaReplyMessages(reply)) {
-          const outboundId=await sendWhatsAppText(conversation.phone,part,conversation.businessPhoneNumberId,'ai');
-          await saveWhatsAppMessage({conversationId:conversation.id,whatsappMessageId:outboundId,direction:'outbound',senderType:'ai',content:part});
-        }
+        await deliverMiaReply(conversation,reply);
         await finishMiaPublicHandoff(conversation.id,last.content);
         await sql`UPDATE crm_whatsapp_ai_retry SET state='sent' WHERE message_id=${job.message_id}`;sent++;
       } catch(error) {await sql`UPDATE crm_whatsapp_ai_retry SET state=${error instanceof WhatsAppRegistrationError?'failed':sending?'review':'pending'},attempts=attempts+1,error_code=${error instanceof WhatsAppRegistrationError?'133010':sending?'delivery_requires_review':'provider_unavailable'},next_attempt_at=date_trunc('minute',NOW())+INTERVAL '4 minutes' WHERE message_id=${job.message_id}`;failed++;}finally{if(sendToken)await releaseWhatsAppSend(job.conversation_id,sendToken).catch(()=>console.error("whatsapp-ai-retry-lock-release-failed"));}

@@ -12,7 +12,7 @@ function load(file, dependencies, context = {}) {
   }).outputText;
   vm.runInNewContext(code, {
     module, exports: module.exports,
-    require: id => Object.prototype.hasOwnProperty.call(dependencies, id) ? dependencies[id] : require(id),
+    require: id => id === "@/lib/campaign-messages" ? {assignLeadCampaign: async () => {}} : Object.prototype.hasOwnProperty.call(dependencies, id) ? dependencies[id] : require(id),
     process: { env: {} }, console, Buffer, URL, AbortSignal, Error, ...context,
   });
   return module.exports;

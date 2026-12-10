@@ -113,8 +113,9 @@ async function persistWhatsAppAttribution(tx: any, leadId: string, adId: string)
   const properties: Record<string,string> = {whatsapp_referral_ad_id: adId};
   if (unique('campaign').length === 1) properties.whatsapp_referral_campaign_name = String(unique('campaign')[0]);
   if (unique('campaign_id').length === 1) properties.whatsapp_referral_campaign_id = String(unique('campaign_id')[0]);
-  const developmentId = unique('development_id').length === 1 ? String(unique('development_id')[0]) : null;
-  await tx`UPDATE crm_leads SET meta_properties=COALESCE(meta_properties,'{}'::jsonb) || ${tx.json(properties)},
+  const [mapped] = await tx`SELECT desarrollo FROM crm_campaign_messages WHERE campaign_id=${adId}`;
+  const developmentId = mapped?.desarrollo || (unique('development_id').length === 1 ? String(unique('development_id')[0]) : null);
+  await tx`UPDATE crm_leads SET campaign_id=${adId},meta_properties=COALESCE(meta_properties,'{}'::jsonb) || ${tx.json(properties)},
     development_id=COALESCE(development_id,${developmentId}::uuid),
     development_name_text=CASE WHEN development_id IS NULL AND ${developmentId}::uuid IS NOT NULL
       THEN COALESCE((SELECT name FROM developments WHERE id=${developmentId}::uuid),development_name_text) ELSE development_name_text END,

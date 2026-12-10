@@ -1,5 +1,7 @@
 "use client";
 
+import { CampaignMessageManager } from '@/components/admin/campaign-message-manager';
+
 import Link from "next/link";
 import { ReactNode, useEffect, useState } from "react";
 import type { CrmLead } from "@/lib/db";
@@ -70,7 +72,7 @@ export function CrmMarketingWorkspace({ inbox, isAdmin }: { inbox: ReactNode; is
     {connection && <div role="status" className={`mb-5 rounded-lg border p-4 text-sm ${connection.canReadInstagram ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-amber-200 bg-amber-50 text-amber-900"}`}><strong>{connection.instagramName ? `Instagram · @${connection.instagramName}` : "Conexión con Instagram"}</strong><p className="mt-1">{connection.message}</p>{isAdmin && <><a href="/api/crm/meta/connect" className="mt-3 inline-block rounded-md bg-accent px-4 py-2 font-semibold text-white">{connection.canReadInstagram ? "Revisar permisos de Meta" : "Autorizar Instagram y Facebook"}</a><button disabled={settingWebhook} onClick={configureReception} className="ml-3 mt-3 rounded-md border border-current px-4 py-2 font-semibold disabled:opacity-50">{settingWebhook ? "Configurando…" : "Configurar recepción de mensajes"}</button></>}{webhookNotice && <p role="status" className="mt-2">{webhookNotice}</p>}</div>}
     {connectionResult && <p role="status" className="mb-4 text-sm text-ink">{connectionMessages[connectionResult] || "No se pudo completar la autorización de Barrera Brokers CRM. Revisá la configuración de esa app y el acceso a la página."}</p>}
     {tab === "campaigns" && <MetaCampaignDashboard />}
-    {tab === "messages" && inbox}
+    {tab === "messages" && <>{isAdmin && <CampaignMessageManager />}{inbox}</>}
     {tab === "contacts" && <section className="rounded-lg border border-ink/15 bg-white p-4 sm:p-6">
       <div className="mb-5 flex flex-wrap items-end justify-between gap-4"><div><h2 className="text-xl font-semibold text-ink">Contactos recibidos</h2><p className="mt-1 max-w-2xl text-sm text-ink/70">Formularios de Facebook e Instagram y personas que escriben por mensaje directo. Cada contacto conserva su propietario y su seguimiento en el CRM.</p></div><label className="block text-sm font-medium text-ink">Buscar contactos<input value={query} onChange={e => { setQuery(e.target.value); setPage(1); }} placeholder="Nombre, teléfono o correo" className="mt-1 block h-11 w-full rounded-md border border-ink/25 px-3 sm:w-72" /></label></div>
       {error && <p role="alert" className="mb-4 text-sm text-red-700">{error}</p>}

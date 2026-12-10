@@ -69,3 +69,19 @@ export async function deliverWhatsAppAttachment(sender:{token:string;phoneNumber
   if(typeof result.messages?.[0]?.id!=='string')throw new Error('Meta no confirmó un identificador de envío. Revisá el teléfono antes de reintentar.');
   return {messageId:result.messages[0].id as string,mediaId:media.id as string};
 }
+
+export class WhatsAppImageRejectedError extends Error {}
+/** One image message with caption. Unknown delivery is NOT safe to retry as text. */
+export async function deliverWhatsAppImageLink(sender:{token:string;phoneNumberId:string},phone:string,link:string,caption:string,version='v23.0') {
+ if(!/^v\d+\.\d+$/.test(version))throw new Error('Versión de WhatsApp inválida.');
+ if(Array.from(caption).length>1024)throw new WhatsAppImageRejectedError('El pie de foto supera 1024 caracteres.');
+ const recipient=sender.phoneNumberId===WHATSAPP_TEST_PHONE_ID&&/^549\d{10}$/.test(phone)?`54${phone.slice(3)}`:phone;
+ let response:Response;
+ try {response=await fetch(`https://graph.facebook.com/${version}/${sender.phoneNumberId}/messages`,{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),headers:{Authorization:`Bearer ${sender.token}`,'Content-Type':'application/json'},body:JSON.stringify({messaging_product:'whatsapp',recipient_type:'individual',to:recipient,type:'image',image:{link,caption}})});}
+ catch {throw new Error('No se pudo confirmar el envío con Meta. Revisá el teléfono antes de reintentar para evitar duplicados.');}
+ const result=await response.json().catch(()=>null);
+ if(!result)throw new Error('Meta no confirmó el envío. Revisá el teléfono antes de reintentar.');
+ if(!response.ok){checkWhatsAppRegistrationError(sender.phoneNumberId,result);throw new WhatsAppImageRejectedError(`WhatsApp rechazó la imagen (código ${Number(result.error?.code)||response.status}).`);}
+ if(typeof result.messages?.[0]?.id!=='string')throw new Error('Meta no confirmó un identificador de envío. Revisá el teléfono antes de reintentar.');
+ return result.messages[0].id as string;
+}

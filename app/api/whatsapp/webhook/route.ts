@@ -1,10 +1,10 @@
+import { deliverMiaReply } from '@/lib/mia-campaign-delivery';
 import { prepareMiaConversation } from '@/lib/mia-conversation-activation';
 import { recordMiaEntryIntention } from '@/lib/mia-entry-intention';
 import { miaEntryButtonText } from '@/lib/mia-entry-opening';
 import { WhatsAppRegistrationError } from '@/lib/whatsapp-send';
 import { waitForWhatsAppReplyDelay, WHATSAPP_REPLY_DELAY_MS } from '@/lib/whatsapp-reply-delay';
 import { finishMiaPublicHandoff } from '@/lib/mia-reset-runtime';
-import { splitMiaReplyMessages } from '@/lib/mia-reply-messages';
 import { processWhatsAppAppEchoes } from "@/lib/whatsapp-app-echo";
 import { claimWhatsAppAiSend, releaseWhatsAppSend } from '@/lib/whatsapp-turn-lock';
 import { storePrimaryHistoryWebhook } from "@/lib/whatsapp-history-import";
@@ -89,10 +89,7 @@ export async function POST(request: NextRequest) {
           sendToken=await claimWhatsAppAiSend(conversation.id,messageId);
           if(!sendToken)return;
           replyStage = "send";
-          for (const part of splitMiaReplyMessages(reply)) {
-            const outboundId = await sendWhatsAppText(conversation.phone, part, conversation.businessPhoneNumberId, 'ai');
-            await saveWhatsAppMessage({ conversationId: conversation.id, whatsappMessageId: outboundId, direction: "outbound", senderType: "ai", content: part });
-          }
+          await deliverMiaReply(conversation,reply);
           await finishMiaPublicHandoff(conversation.id,content);
           await finishWhatsAppAiRetry(messageId,'sent');
         } catch (error) {

@@ -4,6 +4,7 @@ function harness({newer=false,old=false,rejected=false}={}){
  const sql=async(strings,...values)=>{const q=strings.join('?');if(q.includes("SET state='processing'"))return jobState==='pending'?[job]:[];if(q.includes('SET state=')){states.push(values);if(values[0]==='failed')jobState='failed';}return [];};sql.unsafe=async()=>[];
  const mocks={
  '@/lib/whatsapp-send':{WhatsAppRegistrationError},
+ '@/lib/mia-campaign-delivery':{deliverMiaReply:async()=>{events.push('send');if(rejected)throw new WhatsAppRegistrationError('133010');events.push('save');}},
  '@/lib/whatsapp-registration':{getWhatsAppRegistrationStatus:async()=>null},
  '@/lib/database-pool':{getSharedDatabase:()=>sql,releaseSharedDatabase:async()=>{}},
  '@/lib/mia-reset-runtime':{finishMiaPublicHandoff:async()=>{}},

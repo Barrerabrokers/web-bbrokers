@@ -1,3 +1,4 @@
+import { assignLeadCampaign } from '@/lib/campaign-messages';
 import { isNewMetaRecontact, reopenMetaContact } from "@/lib/meta-recontact";
 import { createHmac, timingSafeEqual } from "crypto";
 import postgres from "postgres";
@@ -488,6 +489,8 @@ export async function importMetaLeadgenId(
   if (!result.lead) {
     throw new Error(result.error || "No se pudo guardar el contacto de Meta.");
   }
+
+  await assignLeadCampaign(result.lead.id, lead.ad_id || lead.campaign_name || null);
 
   // The source activity is the recovery completion marker. Persist the owner
   // notification first; its unique event key makes a crash/retry safe.
