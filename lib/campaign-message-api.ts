@@ -24,7 +24,7 @@ export async function saveCampaign(request:NextRequest,id?:string) {
     const actor=await campaignAdmin(request), data=campaignSchema.parse(await request.json());
     if(id&&!z.string().uuid().safeParse(id).success)throw new Error('Identificador inválido.');
     const active=await getActiveMetaMessageCampaigns();
-    if(!active.some(c=>c.id===data.campaign_id))throw new Error('Seleccioná una campaña o anuncio activo en Meta.');
+    if(!active.some(c=>c.id===data.campaign_id))throw new Error('Seleccioná una campaña activa en Meta.');
     if(data.imagen_url)await validateCampaignImage(data.imagen_url);
     await ensureCampaignMessagesSchema(); const sql=getSharedDatabase();
     try {
