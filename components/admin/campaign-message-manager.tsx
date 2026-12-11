@@ -8,7 +8,7 @@ const empty={campaign_id:'',campaign_nombre:'',desarrollo:'',imagen_url:null as 
 async function api(url:string,init?:RequestInit){const response=await fetch(url,init);const data=await response.json();if(!response.ok)throw new Error(data.error||'No se pudo completar la operación.');return data;}
 export function CampaignMessageManager(){
  const [catalog,setCatalog]=useState<Catalog>({messages:[],developments:[],campaigns:[]}),[draft,setDraft]=useState(empty),[id,setId]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[notice,setNotice]=useState('');
- const input=useRef<HTMLInputElement>(null);
+ const input=useRef<HTMLInputElement>(null),deleteDialog=useRef<HTMLDialogElement>(null);
  const load=async()=>setCatalog(await api('/api/marketing/mensajes'));
  useEffect(()=>{load().catch(e=>setNotice(e.message)).finally(()=>setLoading(false));},[]);
  const patch=(value:Partial<typeof empty>)=>setDraft(old=>({...old,...value}));
@@ -23,8 +23,14 @@ export function CampaignMessageManager(){
   }catch(e){setNotice(e instanceof Error?e.message:'No se pudo subir.');}finally{setBusy(false);if(input.current)input.current.value='';}
  }
  async function save(event:React.FormEvent){event.preventDefault();setBusy(true);setNotice('Guardando…');
-  try {const saved=await api('/api/marketing/mensajes'+(id?'/'+id:''),{...request(draft),method:id?'PUT':'POST'});setId(saved.id);await load();setNotice('Mensaje guardado. Se aplicará a nuevas conversaciones de esta campaña.');}
+  try {const saved=await api('/api/marketing/mensajes'+(id?'/'+id:''),{...request(draft),method:id?'PUT':'POST'});setId(saved.id);await load();setNotice('Cambios guardados. Se aplicarán a las próximas consultas por esta campaña o desarrollo.');}
   catch(e){setNotice(e instanceof Error?e.message:'No se pudo guardar.');}finally{setBusy(false);}
+ }
+ async function remove(){
+  if(!id||busy)return;
+  const deletingId=id;deleteDialog.current?.close();setBusy(true);setNotice('Eliminando mensaje…');
+  try {await api('/api/marketing/mensajes/'+deletingId,{method:'DELETE'});setCatalog(old=>({...old,messages:old.messages.filter(m=>m.id!==deletingId)}));setId('');setDraft({...empty});setNotice('Mensaje eliminado. MIA dejará de usar esta configuración. Los mensajes ya enviados se conservan.');}
+  catch(e){setNotice(e instanceof Error?e.message:'No se pudo eliminar.');}finally{setBusy(false);}
  }
  const preview=renderCampaignText(draft.texto,{nombre:'Juanjo Liprandi',desarrollo:catalog.developments.find(d=>d.id===draft.desarrollo)?.name||'Desarrollo',barrio:'Barrio del formulario',tipologia:'Dos Ambientes',plazo:'1–2 meses'});
  const count=Array.from(preview).length;
@@ -32,7 +38,7 @@ export function CampaignMessageManager(){
   <h2 id="campaign-message-title" className="text-xl font-semibold">Mensajes de MIA por campaña</h2>
   <p className="mt-1 text-sm text-ink/65">MIA envía la imagen y su pie de foto al consultar por esta campaña o desarrollo, también en conversaciones existentes. Sin imagen o en pausa, continúa con su respuesta habitual.</p>
   <p role="status" aria-live="polite" className="my-3 text-sm">{loading?'Cargando campañas…':notice}</p>
-  <label className="block text-sm font-medium">Mensaje guardado<select disabled={busy||loading} value={id} onChange={e=>{const item=catalog.messages.find(m=>m.id===e.target.value);setId(e.target.value);setDraft(item?{campaign_id:item.campaign_id,campaign_nombre:item.campaign_nombre,desarrollo:item.desarrollo,imagen_url:item.imagen_url,texto:item.texto,activo:item.activo}:{...empty});setNotice('');}} className="mt-1 block w-full rounded border p-2"><option value="">Crear mensaje de campaña</option>{catalog.messages.map(m=><option key={m.id} value={m.id}>{m.campaign_nombre} · {m.activo?'Activo':'Pausado'}</option>)}</select></label>
+  <label className="block text-sm font-medium">Mensaje guardado<select disabled={busy||loading} value={id} onChange={e=>{const item=catalog.messages.find(m=>m.id===e.target.value);setId(e.target.value);setDraft(item?{campaign_id:item.campaign_id,campaign_nombre:item.campaign_nombre,desarrollo:item.desarrollo,imagen_url:item.imagen_url,texto:item.texto,activo:item.activo}:{...empty});setNotice(item?'Editando '+item.campaign_nombre+'. Guardá los cambios al terminar.':'');}} className="mt-1 block w-full rounded border p-2"><option value="">Crear mensaje de campaña</option>{catalog.messages.map(m=><option key={m.id} value={m.id}>{m.campaign_nombre} · {m.activo?'Activo':'Pausado'}</option>)}</select></label>
   <form onInvalidCapture={e=>{const field=e.target as unknown as HTMLInputElement;field.setAttribute('aria-invalid','true');setNotice('Completá los campos requeridos antes de guardar.');}} onBlurCapture={e=>{const field=e.target as unknown as HTMLInputElement;if(field.validity)field.setAttribute('aria-invalid',String(!field.validity.valid));}} onSubmit={save} className="mt-4 grid gap-6 lg:grid-cols-2">
    <fieldset disabled={busy||loading} className="min-w-0 space-y-4">
     <legend className="sr-only">Configuración del mensaje</legend>
@@ -47,7 +53,8 @@ export function CampaignMessageManager(){
     <label className="block text-sm font-medium">Texto<textarea required aria-invalid={false} rows={7} maxLength={8000} value={draft.texto} onChange={e=>patch({texto:e.target.value})} aria-describedby="campaign-variable-help" className="mt-1 block w-full rounded border p-2"/></label>
     <p id="campaign-variable-help" className="text-xs text-ink/65">Variables: {CAMPAIGN_VARIABLES.map(v=>'{{'+v+'}}').join(' · ')}. Los valores que falten quedan vacíos.</p>
     <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.activo} onChange={e=>patch({activo:e.target.checked})}/>{draft.activo?'Activo':'Pausado'}</label>
-    <button type="submit" className="rounded-full bg-accent px-5 py-2.5 font-semibold text-white disabled:opacity-50">{busy?'Procesando…':'Guardar'}</button>
+    <button type="submit" className="rounded-full bg-accent px-5 py-2.5 font-semibold text-white disabled:opacity-50">{busy?'Procesando…':id?'Guardar cambios':'Crear mensaje'}</button>
+    {id&&<button type="button" onClick={()=>deleteDialog.current?.showModal()} className="ml-3 rounded-full border border-red-700 px-5 py-2.5 font-semibold text-red-700">Eliminar mensaje</button>}
    </fieldset>
    <aside className="min-w-0 rounded-xl bg-[#e8e3db] p-4 self-start" aria-label="Vista previa de WhatsApp">
     <p className="mb-3 text-sm font-medium">Vista previa · datos de ejemplo</p>
@@ -60,5 +67,13 @@ export function CampaignMessageManager(){
     {!draft.imagen_url&&<p className="mt-2 text-sm">Sin imagen: se enviará TEXTO 1 o TEXTO 2 según los datos del lead.</p>}
    </aside>
   </form>
+  <dialog ref={deleteDialog} aria-labelledby="delete-campaign-title" className="max-w-md rounded-xl p-6 shadow-xl backdrop:bg-black/40 [&:modal]:overscroll-contain [&::backdrop]:overflow-hidden [&::backdrop]:overscroll-contain">
+   <h1 id="delete-campaign-title" className="text-lg font-semibold">¿Eliminar este mensaje de campaña?</h1>
+   <p className="my-3 text-sm">Se eliminará la configuración de <strong>{catalog.messages.find(m=>m.id===id)?.campaign_nombre}</strong>. MIA dejará de usarla. Los chats y mensajes ya enviados se conservan.</p>
+   <form method="dialog" className="flex flex-wrap gap-3">
+    <button autoFocus type="submit" className="rounded-full border px-4 py-2">Cancelar</button>
+    <button type="button" disabled={busy} onClick={()=>void remove()} className="rounded-full bg-red-700 px-4 py-2 text-white">Eliminar definitivamente</button>
+   </form>
+  </dialog>
  </section>;
 }

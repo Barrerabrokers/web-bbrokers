@@ -90,3 +90,14 @@ test('DOME aliases select its stored campaign over a different ad attribution; p
   const api=load('lib/campaign-messages.ts',{'@/lib/database-pool':{getSharedDatabase:()=>sql,releaseSharedDatabase:async()=>{}}});assert.equal(await api.getInquiryCampaign('chat'),null);
  }
 });
+
+test('campaign delete authorizes admin and same origin, validates id, and deletes only the requested configuration',async()=>{
+ const id='11111111-1111-4111-8111-111111111111';let queries=[];
+ function api(role='admin',exists=true){return load('lib/campaign-message-api.ts',{'next-auth':{getServerSession:async()=>({user:{id:'admin',role}})},'@/lib/auth':{},'@/lib/campaign-messages':{ensureCampaignMessagesSchema:async()=>{}},'@/lib/campaign-message-image':{},'@/lib/database-pool':{getSharedDatabase:()=>async(strings,...args)=>{queries.push({text:strings.join('?'),args});return exists?[{id}]:[];},releaseSharedDatabase:async()=>{}}});}
+ const request={method:'DELETE',headers:new Headers({origin:'https://barrerabrokers.com'}),nextUrl:{origin:'https://barrerabrokers.com'}};
+ assert.equal((await api('agent').deleteCampaign(request,id)).status,403);
+ assert.equal((await api().deleteCampaign({...request,headers:new Headers({origin:'https://evil.test'})},id)).status,403);
+ assert.equal((await api().deleteCampaign(request,'invalid')).status,400);assert.equal(queries.length,0);
+ const deleted=await api().deleteCampaign(request,id);assert.equal(deleted.status,200);assert.equal((await deleted.json()).deleted,true);assert.equal(queries.length,1);assert.match(queries[0].text,/DELETE FROM crm_campaign_messages WHERE id=\? RETURNING id/);assert.equal(queries[0].args[0],id);
+ assert.equal((await api('admin',false).deleteCampaign(request,id)).status,404);
+});

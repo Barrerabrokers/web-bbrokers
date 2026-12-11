@@ -32,3 +32,17 @@ export async function saveCampaign(request:NextRequest,id?:string) {
     } finally {await releaseSharedDatabase(sql);}
   } catch(error) {return campaignError(error);}
 }
+
+export async function deleteCampaign(request:NextRequest,id:string) {
+ try {
+  await campaignAdmin(request);
+  if(!z.string().uuid().safeParse(id).success)throw new Error('Identificador inválido.');
+  await ensureCampaignMessagesSchema();const sql=getSharedDatabase();
+  try {
+   const rows=await sql`DELETE FROM crm_campaign_messages WHERE id=${id} RETURNING id`;
+   if(!rows.length)return NextResponse.json({error:'Mensaje no encontrado.'},{status:404});
+   // Keep storage objects referenced by messages already sent to customers.
+   return NextResponse.json({deleted:true,id:rows[0].id});
+  }finally{await releaseSharedDatabase(sql);}
+ }catch(error){return campaignError(error);}
+}
