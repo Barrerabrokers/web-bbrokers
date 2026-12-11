@@ -1,3 +1,4 @@
+import { getActiveMetaMessageCampaigns } from '@/lib/meta-ads';
 import { resolveMiaProject } from '@/lib/mia-project-resolution';
 import { classifyMiaDialogue } from '@/lib/mia-dialogue-intent';
 import { normalizeMiaSearch } from '@/lib/mia-agent-search';
@@ -32,10 +33,9 @@ export async function listCampaignMessages() {
   try {
     const messages=await sql`SELECT m.*,d.name AS development_name FROM crm_campaign_messages m JOIN developments d ON d.id=m.desarrollo ORDER BY m.updated_at DESC`;
     const developments=await sql`SELECT id,name FROM developments ORDER BY name`;
-    const campaigns=await sql`SELECT DISTINCT COALESCE(NULLIF(campaign_id,''),NULLIF(meta_properties->>'whatsapp_referral_ad_id',''),NULLIF(meta_properties->>'meta_ad_id',''),NULLIF(meta_properties->>'meta_campaign_name','')) AS id,
-      COALESCE(meta_properties->>'meta_campaign_name',meta_properties->>'whatsapp_referral_campaign_name','Anuncio de WhatsApp') AS name
-      FROM crm_leads WHERE campaign_id IS NOT NULL OR meta_properties ?| array['meta_ad_id','whatsapp_referral_ad_id','meta_campaign_name']`;
-    return {messages,developments,campaigns:campaigns.filter(c=>c.id)};
+    let campaigns:Awaited<ReturnType<typeof getActiveMetaMessageCampaigns>>=[],campaignsError='';
+    try{campaigns=await getActiveMetaMessageCampaigns();}catch{campaignsError='No se pudo verificar qué campañas están activas en Meta. Reintentá antes de seleccionar una campaña.';}
+    return {messages,developments,campaigns,campaignsError};
   } finally {await releaseSharedDatabase(sql);}
 }
 export async function getOpeningCampaign(conversationId:string) {
@@ -46,8 +46,8 @@ export async function getOpeningCampaign(conversationId:string) {
       AND COALESCE(c.mia_activation->>'mode','active')='active' AND COALESCE(c.mia_activation->>'resumePending','false')<>'true'
       AND NOT EXISTS(SELECT 1 FROM crm_whatsapp_messages WHERE conversation_id=c.id AND direction='outbound' AND status NOT IN ('failed','error'))`;
     if(!lead)return null;
-    const campaignId=campaignIdFromLead(lead); if(!campaignId)return null;
-    const [campaign]=await sql`SELECT m.*,d.name AS development_name,d.location AS development_location FROM crm_campaign_messages m JOIN developments d ON d.id=m.desarrollo WHERE m.campaign_id=${campaignId} AND m.activo=TRUE AND m.imagen_url IS NOT NULL`;
+    const campaignId=campaignIdFromLead(lead),parentCampaignId=lead.meta_properties?.meta_campaign_id||null; if(!campaignId&&!parentCampaignId)return null;
+    const [campaign]=await sql`SELECT m.*,d.name AS development_name,d.location AS development_location FROM crm_campaign_messages m JOIN developments d ON d.id=m.desarrollo WHERE (m.campaign_id=${campaignId} OR m.campaign_id=${parentCampaignId}) AND m.activo=TRUE AND m.imagen_url IS NOT NULL ORDER BY CASE WHEN m.campaign_id=${campaignId} THEN 0 ELSE 1 END LIMIT 1`;
     if(!campaign || lead.development_id && lead.development_id!==campaign.desarrollo)return null;
     await sql`UPDATE crm_leads SET campaign_id=${campaignId},development_id=COALESCE(development_id,${campaign.desarrollo}::uuid) WHERE id=${lead.id}`;
     return {lead,campaign:campaign as unknown as CampaignMessage};
@@ -71,7 +71,7 @@ export async function getInquiryCampaign(conversationId:string) {
   const project=resolveMiaProject(text,projects as unknown as MiaOpportunity[]);
   const exact=rows.find(m=>normal===normalizeMiaSearch(m.campaign_nombre)||normal===normalizeMiaSearch(m.campaign_id));
   const choices=project?rows.filter(m=>m.development_name===project.name):exact?[exact]:[];
-  const campaign=choices.find(m=>m.campaign_id===campaignIdFromLead(lead))||choices.find(m=>m.activo)||choices[0];
+  const campaign=choices.find(m=>m.campaign_id===campaignIdFromLead(lead))||choices.find(m=>m.campaign_id===lead.meta_properties?.meta_campaign_id)||choices.find(m=>m.activo)||choices[0];
   if(!campaign?.activo||!campaign.imagen_url)return null;
   return {lead,campaign:campaign as unknown as CampaignMessage};
  }finally{await releaseSharedDatabase(sql);}

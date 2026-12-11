@@ -245,3 +245,25 @@ export async function updateMetaCampaignStatus(campaignId: string, status: "ACTI
     body: new URLSearchParams({ status }),
   });
 }
+
+/** Live campaign/ad choices, including items without CRM leads yet. */
+export async function getActiveMetaMessageCampaigns():Promise<Array<{id:string;name:string}>> {
+ const account=await getAdAccount();
+ const collect=async(edge:'campaigns'|'ads')=>{
+  const result:Array<{id:string;name:string}>=[];let after:string|undefined;
+  do {
+   const fields=edge==='ads'?'id,name,status,effective_status,campaign{id,name,status,effective_status}':'id,name,status,effective_status';
+   const page=await metaJson<{data?:Array<{id:string;name:string;status?:string;effective_status?:string;campaign?:{name:string;status?:string;effective_status?:string}}>;paging?:{next?:string;cursors?:{after?:string}}}>(`${account.id}/${edge}?fields=${encodeURIComponent(fields)}&limit=100${after?'&after='+encodeURIComponent(after):''}`);
+   for(const item of page.data||[]){
+    if(item.status!=='ACTIVE'||item.effective_status!=='ACTIVE')continue;
+    if(edge==='ads'&&(item.campaign?.status!=='ACTIVE'||item.campaign?.effective_status!=='ACTIVE'))continue;
+    result.push({id:item.id,name:edge==='ads'?`${item.campaign!.name} · ${item.name} (anuncio)`:item.name+' (campaña)'});
+   }
+   const next=page.paging?.next?page.paging.cursors?.after:undefined;
+   if(next&&next===after)throw new Error('No se pudo completar la lista de campañas activas.');
+   after=next;
+  }while(after);
+  return result;
+ };
+ return (await Promise.all([collect('campaigns'),collect('ads')])).flat().sort((a,b)=>a.name.localeCompare(b.name));
+}
