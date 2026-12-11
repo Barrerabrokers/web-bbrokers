@@ -1,4 +1,4 @@
-import { getOpeningCampaign } from '@/lib/campaign-messages';
+import { getOpeningCampaign, getInquiryCampaign } from '@/lib/campaign-messages';
 import { validateCampaignImage } from '@/lib/campaign-message-image';
 import { campaignCaption,renderCampaignText } from '@/lib/campaign-message-policy';
 import { miaLeadForm } from '@/lib/mia-form-profile';
@@ -6,11 +6,12 @@ import { miaOpeningButtons } from '@/lib/mia-entry-opening';
 import { splitMiaReplyMessages } from '@/lib/mia-reply-messages';
 import { WhatsAppImageRejectedError } from '@/lib/whatsapp-send';
 import { sendWhatsAppCampaignImage,sendWhatsAppText,saveWhatsAppMessage,type WhatsAppConversation } from '@/lib/whatsapp-inbox';
-/** Caller must hold claimWhatsAppAiSend. Only a new welcome may be replaced, never pause, retome or a factual answer. */
+/** Caller must hold claimWhatsAppAiSend; campaign inquiries are allowed in active existing chats. */
 export async function deliverMiaReply(conversation:WhatsAppConversation,reply:string) {
  const buttons=miaOpeningButtons(reply);
  let opening:Awaited<ReturnType<typeof getOpeningCampaign>>=null;
- if(buttons?.some(b=>b.id==='mia_entry_availability'||b.id==='mia_entry_investment')) {
+ if(!/un agente comercial va a continuar|venías hablando|mantenemos la pausa/.test(reply))try {opening=await getInquiryCampaign(conversation.id);}catch(error){console.error('mia-campaign-inquiry-lookup-failed',{conversation_id:conversation.id});}
+ if(!opening&&buttons?.some(b=>b.id==='mia_entry_availability'||b.id==='mia_entry_investment')) {
   try {opening=await getOpeningCampaign(conversation.id);}catch(error){console.error('mia-campaign-lookup-failed',{conversation_id:conversation.id,error:error instanceof Error?error.message:'unknown'});}
  }
  if(opening?.campaign.imagen_url){

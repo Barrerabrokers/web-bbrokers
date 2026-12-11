@@ -24,12 +24,12 @@ test('133010 retains terminal typed error; timeout is not a safe text fallback',
  const uncertain=load('lib/whatsapp-send.ts',{}, {fetch:async()=>{throw Error('timeout');}});
  await assert.rejects(uncertain.deliverWhatsAppImageLink({token:'test',phoneNumberId:'123'},'phone','url','caption'),e=>!(e instanceof uncertain.WhatsAppImageRejectedError));
 });
-function harness({opening=true,invalid=false,rejected=false,uncertain=false,registration=false,saveFails=false}={}){
+function harness({inquiry=false,opening=true,invalid=false,rejected=false,uncertain=false,registration=false,saveFails=false}={}){
  const calls=[],saved=[];const sending=load('lib/whatsapp-send.ts'),entry=load('lib/mia-entry-opening.ts',{'@/lib/mia-entry-financing':{}});
  const campaign={campaign_id:'ad-alpha',imagen_url:'https://storage/image.jpg',development_name:'Alpha Place Libertador',texto:'Hola {{nombre}}, gracias por tu consulta sobre {{desarrollo}}.'};
  const data={campaign,lead:{first_name:'Incorrecto',last_name:'WhatsApp',meta_properties:{meta_field_full_name:'Juanjo Liprandi'}}};
  const mocks={
- '@/lib/campaign-messages':{getOpeningCampaign:async()=>opening?data:null},
+ '@/lib/campaign-messages':{getOpeningCampaign:async()=>opening?data:null,getInquiryCampaign:async()=>inquiry?data:null},
  '@/lib/campaign-message-image':{validateCampaignImage:async()=>{if(invalid)throw Error('URL inválida');return {mimeType:'image/jpeg',size:100,filename:'image.jpg'};}},
  '@/lib/database-pool':{},'@/lib/whatsapp-send':sending,'@/lib/mia-entry-opening':entry,
  '@/lib/whatsapp-inbox':{sendWhatsAppCampaignImage:async(...args)=>{calls.push({type:'image',args});if(registration)throw new sending.WhatsAppRegistrationError('123',{});if(rejected)throw new sending.WhatsAppImageRejectedError('rechazo');if(uncertain)throw Error('timeout');return 'wamid.image';},sendWhatsAppText:async(...args)=>{calls.push({type:'text',args});return 'wamid.text';},saveWhatsAppMessage:async row=>{if(saveFails)throw Error('db unavailable');saved.push(row);}}
@@ -72,4 +72,21 @@ test('public image is fetched without auth, redirects disabled, binary decoded a
  assert.equal(info.mimeType,'image/jpeg');assert.equal(options.headers,undefined);assert.equal(options.redirect,'error');
  await assert.rejects(image.validateCampaignImageBytes(Buffer.alloc(5*1024*1024+1),'large.jpg'),/5 MB/);
  await assert.rejects(image.validateCampaignImageBytes(Buffer.from('not an image'),'fake.jpg'));
+});
+
+test('an explicit inquiry in an existing chat sends a single saved image and caption on each new turn',async()=>{
+ const h=harness({opening:false,inquiry:true});await h.run('Respuesta habitual sobre el desarrollo.');await h.run('Otra consulta explícita sobre el desarrollo.');
+ assert.equal(h.calls.length,2);assert(h.calls.every(c=>c.type==='image'));assert(h.saved.every(m=>m.content.includes('Hola Juanjo Liprandi')));
+});
+test('DOME aliases select its stored campaign over a different ad attribution; pause and human mode remain protected',async()=>{
+ const row={campaign_id:'dome-ad',campaign_nombre:'DOME Suites & Residence - Leads',desarrollo:'dome',development_name:'DOME Suites & Residence',slug:'dome-suites-residence',activo:true,imagen_url:'https://public/image.jpg'};
+ for(const text of ['DOME Suites & Residence','Dome Palermo quedan unidades?','Dome','mañana por favor','No quiero Dome','Quiero un asesor por Dome']){
+  const sql=async(strings)=>{const q=strings.join('');if(q.includes('SELECT l.*'))return [{campaign_id:'alpha-ad'}];if(q.includes('SELECT content'))return [{content:text}];if(q.includes('SELECT m.*'))return [row];return [];};
+  const api=load('lib/campaign-messages.ts',{'@/lib/database-pool':{getSharedDatabase:()=>sql,releaseSharedDatabase:async()=>{}}});
+  const result=await api.getInquiryCampaign('chat');if(['DOME Suites & Residence','Dome Palermo quedan unidades?','Dome'].includes(text))assert.equal(result.campaign.campaign_id,'dome-ad');else assert.equal(result,null);
+ }
+ for(const active of [false,true]){
+  const sql=async(strings)=>{const q=strings.join('');if(q.includes('SELECT l.*'))return active?[]:[{campaign_id:'dome-ad'}];if(q.includes('SELECT content'))return [{content:'Dome'}];if(q.includes('SELECT m.*'))return [{...row,activo:false}];return [];};
+  const api=load('lib/campaign-messages.ts',{'@/lib/database-pool':{getSharedDatabase:()=>sql,releaseSharedDatabase:async()=>{}}});assert.equal(await api.getInquiryCampaign('chat'),null);
+ }
 });

@@ -14,7 +14,7 @@ import { getBookedRanges } from '@/lib/meeting-scheduler';
 import { syncMiaMeetingToCrm } from '@/lib/mia-meeting-reconciliation';
 import { acquireWorkerLease, releaseWorkerLease } from '@/lib/database-worker-lease';
 import { generateGroqCustomerReply } from '@/lib/whatsapp-ai-provider';
-import { explicitMeetingClock, meetingRestart, meetingConversationState, allowedMeetingSlot, argentinaDay, explicitlyConfirmsMeeting, meetingConfigSchema, meetingIntent, meetingSummary, meetingTurnSchema, overlaps, proposeMeetingSlots, slotLabel, type MeetingConfig, type MeetingState, type MeetingTurn, type Slot } from '@/lib/mia-meeting-policy';
+import { miaMeetingNeedsDateReview, miaMeetingDateCorrection, explicitMeetingClock, meetingRestart, meetingConversationState, allowedMeetingSlot, argentinaDay, explicitlyConfirmsMeeting, meetingConfigSchema, meetingIntent, meetingSummary, meetingTurnSchema, overlaps, proposeMeetingSlots, slotLabel, type MeetingConfig, type MeetingState, type MeetingTurn, type Slot } from '@/lib/mia-meeting-policy';
 
 type Message={direction:string;content:string;whatsappMessageId?:string};
 type Client={leadId?:string;name:string;email:string;phone:string;channel?:string};
@@ -117,6 +117,23 @@ export async function replyMiaMeeting(conversationId:string,messages:Message[],o
   state=state&&['booked','creating','review'].includes(state.phase)?{...state,conversationState:state.phase==='booked'?'reunion_cerrada':'esperando_confirmacion'}:{id:state?.id||randomUUID(),phase:'cancelled',conversationState:'sin_reunion',offers:[],updatedAt:new Date().toISOString()};
   if(!options.preview)await save(conversationId,state,version);
   return {reply:'Empecemos de nuevo, sin apuro. ¿Qué te ayudaría más ahora: encontrar una ubicación que te guste o una forma de pago cómoda?',state};
+ }
+ // Corrections take priority over qualification, and never modify a Calendar event.
+ if(state?.phase==='booked'&&miaMeetingDateCorrection(latest)){
+  state={...state,dateDisputedAt:new Date().toISOString()};
+  if(!options.preview)await save(conversationId,state,version);
+  return {reply:'Tenés razón en señalar la fecha: no debo presentar esa cita como una reunión vigente. ¿Querés que revisemos un nuevo horario?',state};
+ }
+ if(state?.phase==='booked'&&miaMeetingNeedsDateReview(state)){
+  if(options.offerOnly)return null;
+  const prior=messages.filter(m=>m.direction==='outbound').at(-1)?.content||'';
+  if(explicitlyConfirmsMeeting(latest)&&/nuevo horario/.test(prior)){
+   state={...state,changeRequest:{kind:'reschedule',text:latest,requestedAt:new Date().toISOString(),offers:[]},updatedAt:new Date().toISOString()};
+   if(!options.preview)await recordMiaMeetingChange(conversationId,state,version,c,inbound?.whatsappMessageId);
+   return {reply:options.preview?'Simulación: se solicitaría al equipo un nuevo horario; no se modificó la agenda.':'Registré el pedido de un nuevo horario para que lo revise el equipo. Todavía no hay una nueva reunión confirmada.',state};
+  }
+  if(meetingIntent(latest)||explicitlyConfirmsMeeting(latest)||meetingChangeIntent(latest))return {reply:'La cita registrada no tiene una fecha futura confirmada. ¿Querés que un asesor revise un nuevo horario?',state};
+  return null;
  }
  const active=state&&!['booked','cancelled'].includes(state.phase);
  const lastQuestion=(messages.filter(m=>m.direction==='outbound').at(-1)?.content.match(/[^.!?]*\?/g)||[]).at(-1)||'';

@@ -136,3 +136,12 @@ test('neighborhood housing options do not quote an accessory unit without a resi
  const p={...near,neighborhood:'Palermo'};const m=search.emptyAgentMemory();m.form={name:'Nombre Completo'};
  const r=await engine([p],[{...quote(p.name),unit:'CABANA 03',rooms:undefined,down:1000},quote(p.name)]).runMiaValueFirst([{direction:'inbound',content:'Palermo'}],{},'',{memory:m,persistProfile:false});assert.doesNotMatch(r.reply,/CABANA/);assert.match(r.reply,/203/);
 });
+
+test('Dome Palermo general availability reads its unit list and never appends a meeting claim',async()=>{
+ const dome={name:'DOME Suites & Residence',slug:'dome-suites-residence',address:'Humboldt 2329',neighborhood:'Palermo Hollywood',months:0};
+ for(const quotes of [[{...quote(dome.name),unit:'TEST-204'}],[{...quote(dome.name),unit:'TEST-204',rooms:undefined}],[]]){
+  const result=await engine([dome],quotes).runMiaValueFirst([{direction:'outbound',content:'Seguimos por acá.'},{direction:'inbound',content:'Dome Palermo quedan unidades?'}],{},'',{memory:search.emptyAgentMemory(),persistProfile:false,offerMeeting:async()=>{throw Error('must not offer meeting');}});
+  assert.match(result.reply,/DOME Suites & Residence/);assert.doesNotMatch(result.reply,/esa tipología|ya está coordinada|vivir o invertir/);assert.equal((result.reply.match(/\?/g)||[]).length,1);
+  if(quotes.length)assert.match(result.reply,/TEST-204.*USD 138.000/);else assert.match(result.reply,/No tengo unidades disponibles verificadas/);
+ }
+});

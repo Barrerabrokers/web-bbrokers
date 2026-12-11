@@ -9,7 +9,7 @@ import { MIA_SALES_PRINCIPLES, learnMiaSalesNeeds, miaProjectBenefit, miaTrustRe
 import { miaContactDeferred, miaHumanCommercialText } from '@/lib/mia-deferred-contact';
 import { miaEmpathyReply, miaConversationSummary } from '@/lib/mia-fluid-conversation';
 import { miaCompareOptions } from '@/lib/mia-compare-options';
-import { miaEntryFinancing } from '@/lib/mia-entry-financing';
+import { loadMiaFinancingQuotes, miaEntryFinancing } from '@/lib/mia-entry-financing';
 import { recordMiaReservationRequest } from '@/lib/mia-reservation-request';
 import { loadMiaLeadForm, recoverMiaForm, miaClearName } from '@/lib/mia-form-profile';
 import { learnMiaDeliveryPreference, recoverMiaDeliveryPreference } from '@/lib/mia-delivery-preference';
@@ -27,6 +27,7 @@ import type { MeetingState } from '@/lib/mia-meeting-policy';
 
 type Message={id?:string;direction:string;content:string;status?:string;createdAt?:string};
 export type ValueFirstOptions=AgentOptions&{offerMeeting?:()=>Promise<{reply:string;state:MeetingState}|null>};
+const availabilityRequested=(text:string)=>/disponib|quedan? (?:unidades|departamentos)|hay (?:unidades|departamentos)|qu[eé] unidades/i.test(text);
 const priceRequested=(text:string)=>/^ver disponibilidad$/i.test(text.trim())||/\b(?:precios?|valores?|costos?|cotiza\w*)\b|cu[aá]nto (?:sale|cuesta|vale|est[aá]|es)/i.test(text);
 const paymentRequested=(text:string)=>!/^anticipo\s*(?:USD|U\$S|ARS)?\s*\d/i.test(text.trim())&&!/^(?:tengo|dispongo|cuento con|mi presupuesto|puedo (?:pagar|dar)|hasta|presupuesto)\b/i.test(text.trim())&&/c[oó]mo se paga|forma de pago|financia|anticipo|cuota/i.test(text);
 function benefit(p:MiaOpportunity,text:string,purpose:AgentMemory['preferences']['purpose']){
@@ -109,7 +110,7 @@ export async function runMiaValueFirst(messages:Message[],_config:MiaTrialConfig
  const guided=(purposeAnswer&&previous===MIA_EMPTY_OPENING)||miaIntakeQuestion(previous)||(isMiaResumeOpening(previous)&&/^(si(?: seguimos)?|dale|ok|perfecto)$/.test(normal))||(replies.some(miaIntakeQuestion)||replies.some(isMiaResumeOpening)||replies.includes(MIA_EMPTY_OPENING))&&/¿Cuál|¿Preferís alguno/.test(previous);
  const explicit=/full[ _]name\s*:|presupuesto\s*:/i.test(text)?undefined:resolveMiaProject(text,catalog);
  if(miaOtherProject(text)){clearMiaProject(memory);return persist(miaProjectList(catalog,true));}
- if(explicit){selectMiaProject(memory,explicit);if(priceRequested(text)||paymentRequested(text))return persist(await miaEntryFinancing(explicit)+' ¿Querés revisar este plan con un agente comercial?');if(!guided&&!/brochure|folleto|carpeta|reserva|garage|cochera|entrega|direcci[oó]n|ubicaci[oó]n|d[oó]nde|amenities|pileta|balc[oó]n|orientaci[oó]n|unidad|ambientes?|dormitorio/i.test(text))return persist(miaProjectFact(explicit)+' ¿Querés que revisemos el plan de pago?');}
+ if(explicit){selectMiaProject(memory,explicit);if(priceRequested(text)||paymentRequested(text))return persist(await miaEntryFinancing(explicit)+' ¿Querés revisar este plan con un agente comercial?');if(!guided&&!availabilityRequested(text)&&!/brochure|folleto|carpeta|reserva|garage|cochera|entrega|direcci[oó]n|ubicaci[oó]n|d[oó]nde|amenities|pileta|balc[oó]n|orientaci[oó]n|unidad|ambientes?|dormitorio/i.test(text))return persist(miaProjectFact(explicit)+' ¿Querés que revisemos el plan de pago?');}
  if(memory.projectSelection==='selected'&&memory.confirmedProject&&!memory.searchNeighborhood){memory.preferences.projects=[memory.confirmedProject.name];memory.preferences.neighborhoods=[];}
  if(memory.projectSelection==='cleared'){memory.preferences.projects=[];if(!memory.searchNeighborhood)memory.preferences.neighborhoods=[];}
  const requestedZone=miaRequestedNeighborhood(text,catalog);
@@ -118,6 +119,17 @@ export async function runMiaValueFirst(messages:Message[],_config:MiaTrialConfig
   memory.preferences={...memory.preferences,projects:[],neighborhoods:[requestedZone]};
   memory.selectedUnit=null;memory.lastOffered=[];memory.comparisonPending=false;
   return persist(await miaNeighborhoodOptions(catalog,memory));
+ }
+ // Availability questions must consult the selected project's unit list before qualification.
+ if(availabilityRequested(text)&&normal!=='ver disponibilidad'){
+  const project=explicit||catalog.find(p=>p.name===memory.confirmedProject?.name)||catalog.find(p=>memory.preferences.projects.includes(p.name));
+  if(project){
+   const {quotes}=await loadMiaFinancingQuotes(project);
+   const requestedRooms=normal.match(/\b([1-5]) ambientes?/)?.[1]||(/monoambiente/.test(normal)?'1':/dos ambientes/.test(normal)?'2':/tres ambientes/.test(normal)?'3':undefined);
+   const units=quotes.filter(q=>q.project===project.name&&q.unit&&q.price>0&&(!requestedRooms||q.rooms===Number(requestedRooms)));
+   if(units.length){const q=units[0];return persist(`${project.name}: la unidad ${q.unit}${q.rooms?`, de ${q.rooms} ${q.rooms===1?'ambiente':'ambientes'}`:''}, figura en la lista consultada a ${q.currency} ${new Intl.NumberFormat('es-AR',{maximumFractionDigits:2}).format(q.price)}. ¿Querés que revisemos esa unidad?`);}
+   return persist(`No tengo unidades disponibles verificadas en la lista consultada de ${project.name}. ¿Querés que un asesor confirme el stock actual?`);
+  }
  }
  if(!miaClearName(memory.form?.name)&&/¿Cómo te llamo\?/.test(previous)&&!/^(si|no|ok|dale)$/.test(normal)&&/^(?:me llamo |soy )?[\p{L}][\p{L} .'-]{1,100}$/u.test(text.trim())&&!purposeAnswer&&!/\b(busco|quiero|tiene|en|para|presupuesto)\b/.test(normal)&&normal.split(' ').length<=4){
   memory.form={...memory.form,name:text.trim().replace(/^(?:me llamo|soy)\s+/i,'')};

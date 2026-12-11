@@ -1,3 +1,7 @@
+import { resolveMiaProject } from '@/lib/mia-project-resolution';
+import { classifyMiaDialogue } from '@/lib/mia-dialogue-intent';
+import { normalizeMiaSearch } from '@/lib/mia-agent-search';
+import type { MiaOpportunity } from '@/lib/mia-opportunities';
 import { getSharedDatabase, releaseSharedDatabase } from '@/lib/database-pool';
 import { campaignIdFromLead } from '@/lib/campaign-message-policy';
 export type CampaignMessage = {id:string; campaign_id:string; campaign_nombre:string; desarrollo:string; imagen_url:string|null; texto:string; activo:boolean; updated_at:string; updated_by:string|null; development_name?:string; development_location?:string};
@@ -48,4 +52,27 @@ export async function getOpeningCampaign(conversationId:string) {
     await sql`UPDATE crm_leads SET campaign_id=${campaignId},development_id=COALESCE(development_id,${campaign.desarrollo}::uuid) WHERE id=${lead.id}`;
     return {lead,campaign:campaign as unknown as CampaignMessage};
   } finally {await releaseSharedDatabase(sql);}
+}
+
+/** Match the current explicit inquiry, not a stale campaign from the original ad. */
+export async function getInquiryCampaign(conversationId:string) {
+ await ensureCampaignMessagesSchema();const sql=getSharedDatabase();
+ try {
+  const [lead]=await sql`SELECT l.*,c.contact_name FROM crm_whatsapp_conversations c JOIN crm_leads l ON l.id=c.lead_id
+   WHERE c.id=${conversationId} AND c.channel='whatsapp' AND c.ai_enabled=TRUE AND c.status='open'
+   AND COALESCE(c.mia_activation->>'mode','active')='active' AND COALESCE(c.mia_activation->>'resumePending','false')<>'true'`;
+  if(!lead)return null;
+  const [inbound]=await sql`SELECT content FROM crm_whatsapp_messages WHERE conversation_id=${conversationId} AND direction='inbound' ORDER BY created_at DESC,id DESC LIMIT 1`;
+  if(!inbound)return null;
+  const text=String(inbound.content),kind=classifyMiaDialogue(text).kind,normal=normalizeMiaSearch(text);
+  if(kind==='pause'||kind==='customer_data'||/hablar con|asesor|agente|humano|no (?:quiero|busco|me interesa)|cancel|reprogram|reunion|manana/.test(normal))return null;
+  const rows=await sql`SELECT m.*,d.name AS development_name,d.location AS development_location,d.slug FROM crm_campaign_messages m JOIN developments d ON d.id=m.desarrollo ORDER BY m.updated_at DESC,m.id`;
+  const projects=Array.from(new Map(rows.map(m=>[m.desarrollo,{name:m.development_name,slug:m.slug,id:m.desarrollo}])).values());
+  const project=resolveMiaProject(text,projects as unknown as MiaOpportunity[]);
+  const exact=rows.find(m=>normal===normalizeMiaSearch(m.campaign_nombre)||normal===normalizeMiaSearch(m.campaign_id));
+  const choices=project?rows.filter(m=>m.development_name===project.name):exact?[exact]:[];
+  const campaign=choices.find(m=>m.campaign_id===campaignIdFromLead(lead))||choices.find(m=>m.activo)||choices[0];
+  if(!campaign?.activo||!campaign.imagen_url)return null;
+  return {lead,campaign:campaign as unknown as CampaignMessage};
+ }finally{await releaseSharedDatabase(sql);}
 }

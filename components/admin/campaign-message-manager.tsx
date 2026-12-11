@@ -30,7 +30,7 @@ export function CampaignMessageManager(){
  const count=Array.from(preview).length;
  return <section className="mb-6 rounded-lg border border-ink/15 bg-white p-4 sm:p-6" aria-labelledby="campaign-message-title">
   <h2 id="campaign-message-title" className="text-xl font-semibold">Mensajes de MIA por campaña</h2>
-  <p className="mt-1 text-sm text-ink/65">Una imagen con su pie de foto para la primera respuesta. Sin imagen o en pausa, MIA usa el saludo habitual.</p>
+  <p className="mt-1 text-sm text-ink/65">MIA envía la imagen y su pie de foto al consultar por esta campaña o desarrollo, también en conversaciones existentes. Sin imagen o en pausa, continúa con su respuesta habitual.</p>
   <p role="status" aria-live="polite" className="my-3 text-sm">{loading?'Cargando campañas…':notice}</p>
   <label className="block text-sm font-medium">Mensaje guardado<select disabled={busy||loading} value={id} onChange={e=>{const item=catalog.messages.find(m=>m.id===e.target.value);setId(e.target.value);setDraft(item?{campaign_id:item.campaign_id,campaign_nombre:item.campaign_nombre,desarrollo:item.desarrollo,imagen_url:item.imagen_url,texto:item.texto,activo:item.activo}:{...empty});setNotice('');}} className="mt-1 block w-full rounded border p-2"><option value="">Crear mensaje de campaña</option>{catalog.messages.map(m=><option key={m.id} value={m.id}>{m.campaign_nombre} · {m.activo?'Activo':'Pausado'}</option>)}</select></label>
   <form onInvalidCapture={e=>{const field=e.target as unknown as HTMLInputElement;field.setAttribute('aria-invalid','true');setNotice('Completá los campos requeridos antes de guardar.');}} onBlurCapture={e=>{const field=e.target as unknown as HTMLInputElement;if(field.validity)field.setAttribute('aria-invalid',String(!field.validity.valid));}} onSubmit={save} className="mt-4 grid gap-6 lg:grid-cols-2">
@@ -56,7 +56,7 @@ export function CampaignMessageManager(){
      <p className="whitespace-pre-wrap break-words p-3 text-sm text-black">{draft.imagen_url?Array.from(preview).slice(0,1024).join(''):preview}</p>
     </div>
     <p className="mt-3 text-xs text-ink/70">{count} caracteres de ejemplo{draft.imagen_url?' / 1024 en el pie de foto':''}.{draft.imagen_url&&count>1024?' Se cortará al límite de WhatsApp.':''}</p>
-    {!draft.activo&&<p className="mt-2 text-sm">Pausado: se enviará el saludo habitual de MIA.</p>}
+    {!draft.activo&&<p className="mt-2 text-sm">Pausado: MIA continúa con su respuesta habitual, sin esta imagen.</p>}
     {!draft.imagen_url&&<p className="mt-2 text-sm">Sin imagen: se enviará TEXTO 1 o TEXTO 2 según los datos del lead.</p>}
    </aside>
   </form>
