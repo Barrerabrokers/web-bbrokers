@@ -13,23 +13,38 @@ import {getMiaAccess,miaAccessAllows} from '@/lib/mia-access';
 import {approved} from '@/lib/wesurf-templates';
 import {broadcastTemplate} from './broadcast-policy';
 import {currentRecipient} from './broadcast-store';
-export async function dispatch(sql:any,r:any,url:string,actor:string,retry:boolean,campaign?:{id:string;text:string;development:string}){
+export async function dispatch(sql:any,r:any,url:string,actor:string,retry:boolean,campaign?:{id:string;text:string;development:string;approvals?:Map<boolean,Awaited<ReturnType<typeof approved>>>}){
+ async function exclude(reason:string){
+  if(campaign&&!retry)await sql`UPDATE crm_broadcast_recipients SET state='excluded' WHERE campaign=${campaign.id} AND phone=${r.number} AND state='pending'`;
+  return reason;
+ }
  const spec=campaign?broadcastTemplate(campaign.id,campaign.text):undefined;
+ async function authorize(){
+  const named=!!r.name;
+  const cached=campaign?.approvals?.get(named);
+  if(cached)return cached;
+  const result=await approved(r.name,spec).catch((error)=>{
+   if(error instanceof Error&&/^(Plantilla |Falta |No se encontró)/.test(error.message))throw error;
+   throw Error('No se pudo consultar Meta. Se conservan los pendientes.');
+  });
+  campaign?.approvals?.set(named,result);
+  return result;
+ }
  const pid=firstContactWhatsAppPhoneId();
  const [prior]=await sql`SELECT id FROM crm_whatsapp_conversations WHERE lead_id=${r.id} AND channel='whatsapp' AND business_phone_number_id=${pid} LIMIT 1`;
- const prepared=prior?null:await approved(r.name,spec);
+ const prepared=prior?null:await authorize();
  const id=await ensurePilotConversation(sql,{id:r.id,phone:r.number,country_code:'',first_name:r.name},{agent_id:r.assigned_agent_id});
  const [chat]=await sql`SELECT c.phone,EXISTS(SELECT 1 FROM crm_whatsapp_messages WHERE conversation_id=c.id AND direction='inbound' AND status NOT IN ('historical','cleared') AND created_at>now()-interval '23 hours') AS recent FROM crm_whatsapp_conversations c WHERE c.id=${id} AND c.ai_enabled AND c.status='open' AND c.lead_id=${r.id} AND NOT EXISTS(SELECT 1 FROM crm_whatsapp_messages WHERE conversation_id=c.id AND ((${!campaign} AND direction='outbound' AND status NOT IN ('failed','error') AND content LIKE '%qU8UWBq31BrzFjTu7%') OR (direction='inbound' AND content ~* '(no me contactes|no me escribas|^baja$|^stop$|no quiero recibir)')))`;
- if(!chat)return 'Chat pausado, atendido o excluido.';
+ if(!chat)return exclude('Chat pausado, atendido o excluido.');
  const info=await validateCampaignImage(url);
- const auth=chat.recent?null:prepared??await approved(r.name,spec);
+ const auth=chat.recent?null:prepared??await authorize();
  if(!miaAccessAllows(await getMiaAccess(),id))return 'MIA está pausada para este chat.';
  const eligibility=await prepareMiaConversation(id);
- if(!eligibility.allowed||eligibility.resume)return 'Este chat requiere atención humana.';
+ if(!eligibility.allowed||eligibility.resume)return exclude('Este chat requiere atención humana.');
  const lock=await claimWhatsAppHumanSend(id,actor,true);
  try{
   const live=campaign?await currentRecipient(sql,campaign,r):(await audience(sql)).find((x:any)=>x.id===r.id&&x.number===r.number&&x.content===r.content);
-  if(!live||(!campaign&&Date.now()>=deadline))return 'La ficha cambió o terminó el evento.';
+  if(!live||(!campaign&&Date.now()>=deadline))return exclude('La ficha cambió o terminó el evento.');
   const claimed=campaign?await sql`UPDATE crm_broadcast_recipients SET state='sending',provider=null WHERE campaign=${campaign.id} AND phone=${r.number} AND lead_id=${r.id} AND state=${retry?'failed':'pending'} RETURNING phone`:await sql`UPDATE crm_wesurf_17 SET state='sending',conversation_id=${id},image=${url},provider=null WHERE phone=${r.number} AND lead_id=${r.id} AND state=${retry?'failed':'pending'} AND EXISTS(SELECT 1 FROM crm_wesurf_17 WHERE phone='config' AND image=${url}) RETURNING phone`;
   if(!claimed.length)return;
   let provider:string|undefined;

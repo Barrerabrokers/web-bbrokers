@@ -20,7 +20,7 @@ async function handle(req:NextRequest){
   const actor=await campaignAdmin(req);
   await ensureBroadcasts(sql);
   const notices=new Set<string>();
-  let next='';
+  let next='',resume:string|null=null;
   if(req.method==='POST'){
    const data=input.parse(await req.json());
    if(data.action==='count')return NextResponse.json({count:(await candidates(sql,data.development)).length});
@@ -53,6 +53,8 @@ async function handle(req:NextRequest){
      const retry=data.action==='retry';
      const jobs=await sql`SELECT lead_id,phone FROM crm_broadcast_recipients WHERE campaign=${c.id} AND state=${retry?'failed':'pending'} AND phone>${data.after} ORDER BY phone LIMIT 6`;
      const started=Date.now();
+     const approvals=new Map();
+     let cursor=data.after;
      for(const job of jobs.slice(0,5)){
       const r=leads.find((l:any)=>l.id===job.lead_id&&l.number===job.phone);
       if(!r){
@@ -61,20 +63,23 @@ async function handle(req:NextRequest){
        try{
         const content=personalize(c.text,r.name);
         if(Array.from(content).length>1024)throw Error('Texto demasiado largo.');
-        const issue=await dispatch(sql,{...r,content},c.image,actor,retry,{id:c.id,text:c.text,development:c.development});
+        const issue=await dispatch(sql,{...r,content},c.image,actor,retry,{id:c.id,text:c.text,development:c.development,approvals});
         if(issue)notices.add(issue);
+        if(issue?.startsWith('MIA está pausada'))break;
        }catch(e){
         const message=e instanceof Error?e.message:'';
         notices.add(/^(Plantilla |Meta |Revisá |No se pudo consultar Meta|Falta |Texto demasiado)/.test(message)?message:'Revisá el teléfono y la conexión de WhatsApp.');
-        if(/^(Plantilla |Falta |No se pudo consultar Meta|Revisá el resultado)/.test(message))break;
+        if(!retry&&message.startsWith('No se pudo consultar Meta'))resume=cursor;
+        if(/^(Plantilla |Falta |No se encontró |No se pudo consultar Meta|Revisá el resultado)/.test(message))break;
        }
       }
+      cursor=job.phone;
       if(Date.now()-started>90000||job===jobs[4]){if(job!==jobs.at(-1))next=job.phone;break;}
      }
     }
    }
   }
-  return NextResponse.json({...await catalog(sql),notices:[...notices],next},{headers:{'Cache-Control':'no-store'}});
+  return NextResponse.json({...await catalog(sql),notices:[...notices],next,resume},{headers:{'Cache-Control':'no-store'}});
  }catch(e){return campaignError(e);}finally{await releaseSharedDatabase(sql);}
 }
 export const GET=handle,POST=handle;

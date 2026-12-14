@@ -44,17 +44,28 @@ export function BroadcastManager(){
  function act(action:string){void run(async()=>{
   stop.current=false;setSending(action==='send'||action==='retry');
   const id=selected||crypto.randomUUID();
-  let after='';const messages=new Set<string>();
-  do{
+  let after='',attempt=0;const messages=new Set<string>();
+  while(!stop.current){
    const res=await api(action,{id,title,development,text,image,after});
    setData(res);select(id);after=res.next;
+   if(action==='send'&&typeof res.resume==='string'&&attempt<3){
+    after=res.resume;
+    const seconds=[10,30,60][attempt++];
+    show('Meta no respondió a la consulta de plantilla. Nuevo intento en '+seconds+' s ('+attempt+'/3).');
+    await new Promise(resolve=>setTimeout(resolve,seconds*1000));
+    continue;
+   }
+   attempt=0;
    for(const msg of res.notices)messages.add(msg);
-  }while(after&&!stop.current);
-  if(after&&stop.current)messages.add('Envío detenido. Podés continuar con los pendientes.');
+   if(!after)break;
+   show('Envío en curso. Mantené esta pantalla abierta.');
+  }
+  if(stop.current)messages.add('Envío detenido. Podés continuar con los pendientes.');
   show([...messages].join(' ')||(action==='create'?'Campaña guardada. Todavía no se enviaron mensajes.':'Proceso terminado.'));
  });}
  return <section className="mb-6 rounded-xl border bg-white p-5">
   <h2 className="text-xl font-semibold">Envíos por desarrollo</h2>
+  <p role="status" className="mt-3">{notice||(busy?'Procesando…':'')}</p>
   <fieldset disabled={busy} className="mt-4 min-w-0 space-y-4">
    <label className="block">Campaña
     <select className={field} value={selected} onChange={e=>{reset();select(e.target.value);}}>
@@ -69,7 +80,7 @@ export function BroadcastManager(){
      <p aria-live="polite">Pendientes {current.pending} · Enviados {current.sent} · Fallidos {current.failed} · En revisión {current.review} · Excluidos {current.excluded}</p>
      <div className="flex flex-wrap gap-2">
       <button className={button} onClick={()=>act('templates')}>Consultar o solicitar aprobación a Meta</button>
-      <button className={button+' bg-teal-800 text-white'} disabled={!current.pending} onClick={()=>act('send')}>Enviar a {current.pending} pendientes de {current.project}</button>
+      <button className={button+' bg-teal-800 text-white'} disabled={!current.pending} onClick={()=>act('send')}>{current.sent||current.failed?'Continuar con':'Enviar a'} {current.pending} pendientes de {current.project}</button>
       <button className={button} disabled={!current.failed} onClick={()=>act('retry')}>Reintentar solo fallidos</button>
       <button className={button} onClick={()=>void run(async()=>setData(await api()))}>Actualizar</button>
       <button className={button} onClick={()=>{reset(current.development);setText(current.body);setImage(current.image||'');}}>Usar como base</button>
@@ -97,6 +108,6 @@ export function BroadcastManager(){
    </div>
   </fieldset>
   {sending&&<button className={button} onClick={()=>{stop.current=true;setSending(false);}}>Detener después de esta tanda</button>}
-  <p role="status" className="mt-3">{busy?'Procesando…':notice}</p>
+
  </section>;
 }
