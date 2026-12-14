@@ -15,73 +15,7 @@ import {reconcileWhatsAppDelivery} from '@/lib/whatsapp-delivery';
 import {prepareMiaConversation} from '@/lib/mia-conversation-activation';
 import {getMiaAccess,miaAccessAllows} from '@/lib/mia-access';
 export const maxDuration=120;
-async function channel(){
- const saved=await getWhatsAppChannelCredentials();
- let waba=process.env.WHATSAPP_WABA_ID||process.env.WHATSAPP_BUSINESS_ACCOUNT_ID||saved?.wabaId;
- if(!waba){
-  const sql=getSharedDatabase();
-  try{
-   const [row]=await sql`SELECT value FROM crm_whatsapp_agent_settings WHERE key='mia-sales-waba-v1'`;
-   const account=row?JSON.parse(row.value):null;
-   if(account?.phoneNumberId===firstContactWhatsAppPhoneId()&&/^\d+$/.test(account.wabaId))waba=account.wabaId;
-  }finally{await releaseSharedDatabase(sql);}
- }
- const token=process.env.WHATSAPP_ACCESS_TOKEN||saved?.accessToken||process.env.META_ACCESS_TOKEN;
- if(!waba)throw Error('No se encontró una cuenta de plantillas asociada al número de MIA.');
- if(!token)throw Error('Falta autorizar el envío en WhatsApp Business.');
- const version=process.env.WHATSAPP_GRAPH_VERSION||'v23.0';
- const base='https://graph.facebook.com/'+version+'/';
- const headers={Authorization:'Bearer '+token,'Content-Type':'application/json'};
- return {base,headers,version,token,waba};
-}
-async function lookupTemplate(name:string){
- const channelInfo=await channel();
- const {base,waba,token}=channelInfo;
- const endpoint=base+waba+'/message_templates';
- for(const management of new Set([process.env.META_ACCESS_TOKEN,token])){
-  if(!management)continue;
-  const headers={Authorization:'Bearer '+management,'Content-Type':'application/json'};
-  const res=await fetch(endpoint+'?name='+name+'&fields=name,status,language,components',{headers,cache:'no-store',signal:AbortSignal.timeout(10000)});
-  const found=await res.json();
-  if(res.ok&&Array.isArray(found.data))return {endpoint,headers,management,templates:found.data,channelInfo};
- }
- throw Error('No se pudo consultar Meta. Revisá los permisos de plantillas.');
-}
-async function submitTemplates(url:string,anonymous:boolean){
-
- const {getWhatsAppAppId}=await import('@/lib/meta-app-config');
- const info=await validateCampaignImage(url);
- const result:string[]=[];
- for(const named of anonymous?[true,false]:[true]){
-  const name=named?'wesurf_inauguracion_17_dic':'wesurf_inauguracion_17_dic_sin_nombre';
-  const {endpoint,headers,management:token,templates,channelInfo:{base}}=await lookupTemplate(name);
-  const existing=templates.find((t:any)=>t.name===name&&t.language==='es_AR');
-  if(existing){result.push(name+' · '+existing.status);continue;}
-  const media=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(10000)});
-  const bytes=await media.arrayBuffer();
-  if(!media.ok||bytes.byteLength!==info.size)throw Error('La imagen cambió. Volvé a cargarla.');
-  const session=await fetch(base+getWhatsAppAppId()+'/uploads?file_length='+info.size+'&file_type='+encodeURIComponent(info.mimeType),{method:'POST',headers,signal:AbortSignal.timeout(10000)});
-  const upload=await session.json();
-  if(!session.ok||!upload.id?.startsWith('upload:'))throw Error('Meta no autorizó la carga de la invitación.');
-  const file=await fetch(base+upload.id,{method:'POST',headers:{Authorization:'OAuth '+token,file_offset:'0','Content-Type':'application/octet-stream'},body:bytes,signal:AbortSignal.timeout(15000)});
-  const handle=await file.json();
-  if(!file.ok||!handle.h)throw Error('Meta no aceptó la imagen de ejemplo.');
-  const components=[{type:'HEADER',format:'IMAGE',example:{header_handle:[handle.h]}},{type:'BODY',text:caption(named?'{{1}}':''),...(named?{example:{body_text:[['María González']]}}:{})}];
-  const created=await fetch(endpoint,{method:'POST',headers,body:JSON.stringify({name,language:'es_AR',category:'MARKETING',components}),signal:AbortSignal.timeout(15000)});
-  const response=await created.json();
-  if(!created.ok)throw Error('Meta rechazó la solicitud de plantilla. Código '+String(response.error?.code||'desconocido'));
-  result.push(name+' · '+response.status);
- }
- return result;
-}
-async function approved(name:string){
-
- const templateName=name?'wesurf_inauguracion_17_dic':'wesurf_inauguracion_17_dic_sin_nombre';
- const {templates,channelInfo:{base,headers,version,token}}=await lookupTemplate(templateName);
- const template=templates.find((t:any)=>t.name===templateName&&t.status==='APPROVED'&&t.components.length===2&&t.components.some((c:any)=>c.type==='HEADER'&&c.format==='IMAGE')&&t.components.some((c:any)=>c.type==='BODY'&&c.text===caption(name?'{{1}}':'')));
- if(!template)throw Error('Falta plantilla multimedia aprobada con el texto exacto de '+templateName);
- return {base,headers,version,token,template};
-}
+import {submitTemplates,approved} from '@/lib/wesurf-templates';
 async function dispatch(sql:any,r:any,url:string,actor:string,retry:boolean){
  const pid=firstContactWhatsAppPhoneId();
  const [prior]=await sql`SELECT id FROM crm_whatsapp_conversations WHERE lead_id=${r.id} AND channel='whatsapp' AND business_phone_number_id=${pid} LIMIT 1`;
@@ -138,14 +72,16 @@ async function handle(req:NextRequest){
   const body=req.method==='GET'?{}:await req.json();
   if(body.action==='image'){
    await validateCampaignImage(body.url);
-   await sql`UPDATE crm_wesurf_17 SET image=${body.url} WHERE phone='config'`;
+   await sql`UPDATE crm_wesurf_17 SET reason=null,image=${body.url} WHERE phone='config'`;
   }
-  const [config]=await sql`SELECT image FROM crm_wesurf_17 WHERE phone='config'`;
+  const [config]=await sql`SELECT image,reason FROM crm_wesurf_17 WHERE phone='config'`;
   const leads=await audience(sql);
   const issues=new Set<string>();
+  if(!body.action&&config.reason&&!config.reason.startsWith('sync:'))issues.add(config.reason);
   if(body.action==='templates'){
    if(!config.image||Date.now()>=deadline)throw Error('Falta la invitación o terminó el evento.');
    for(const status of await submitTemplates(config.image,leads.some((r:any)=>!r.name.trim())))issues.add(status);
+   await sql`UPDATE crm_wesurf_17 SET reason=${[...issues].join(' · ')} WHERE phone='config' AND image=${config.image}`;
   }
   if(['send','retry'].includes(body.action)){
    if(!config.image||Date.now()>=deadline)throw Error('Falta la invitación o terminó el evento.');
@@ -154,7 +90,7 @@ async function handle(req:NextRequest){
     const [job]=await sql`SELECT state FROM crm_wesurf_17 WHERE phone=${r.number} AND lead_id=${r.id}`;
     if(job?.state!==(body.action==='retry'?'failed':'pending'))continue;
     try{const issue=await dispatch(sql,r,config.image,actor,body.action==='retry');if(issue)issues.add(issue);}
-    catch(e){issues.add(e instanceof Error&&/^(Falta |Revisá )/.test(e.message)?e.message:'Revisá el teléfono o la conexión de WhatsApp.');}
+    catch(e){issues.add(e instanceof Error&&/^(Falta |Revisá |Plantilla |Meta |No se pudo consultar Meta)/.test(e.message)?e.message:'Revisá el teléfono o la conexión de WhatsApp.');}
    }
   }
   const jobs=await sql`SELECT phone,lead_id,state FROM crm_wesurf_17 WHERE phone<>'config'`;
