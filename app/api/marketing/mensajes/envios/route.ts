@@ -39,8 +39,16 @@ async function handle(req:NextRequest){
     if(!c)throw Error('Campaña inexistente.');
     const leads=await candidates(sql,c.development);
     if(data.action==='templates'){
+     const [claim]=await sql`UPDATE crm_broadcasts SET template_status='Consultando a Meta' WHERE id=${c.id} AND template_status IS DISTINCT FROM 'Consultando a Meta' RETURNING id`;
+     if(!claim)throw Error('La consulta ya está en curso. Actualizá en unos segundos.');
+     try{
      const anonymous=c.text.includes('{{nombre}}')&&leads.some((r:any)=>!r.name.trim());
      for(const msg of await submitTemplates(c.image,anonymous,true,broadcastTemplate(c.id,c.text)))notices.add(msg);
+     await sql`UPDATE crm_broadcasts SET template_status=${[...notices].join(' · ')} WHERE id=${c.id}`;
+     }catch(e){
+      await sql`UPDATE crm_broadcasts SET template_status='No se pudo consultar la plantilla. Volvé a consultar a Meta.' WHERE id=${c.id}`;
+      throw e;
+     }
     }else{
      const retry=data.action==='retry';
      const jobs=await sql`SELECT lead_id,phone FROM crm_broadcast_recipients WHERE campaign=${c.id} AND state=${retry?'failed':'pending'} AND phone>${data.after} ORDER BY phone LIMIT 6`;

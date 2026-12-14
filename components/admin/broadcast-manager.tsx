@@ -3,7 +3,7 @@ import {useEffect,useState,useRef} from 'react';
 import {supabase} from '@/lib/supabase';
 import {personalize} from '@/lib/broadcast-policy';
 type Source={id:string;title:string;development:string;body:string;image:string|null};
-type Campaign=Source&{project:string;pending:number;sent:number;failed:number;review:number;excluded:number};
+type Campaign=Source&{project:string;template_status?:string;pending:number;sent:number;failed:number;review:number;excluded:number};
 type Catalog={developments:{id:string;name:string}[];saved:Source[];campaigns:Campaign[]};
 const field='mt-1 block w-full rounded-lg border bg-white p-3 text-base text-black';
 const button='rounded-lg border px-4 py-2 disabled:opacity-50';
@@ -65,6 +65,7 @@ export function BroadcastManager(){
    <div className="grid gap-5 lg:grid-cols-2">
     <div className="min-w-0 space-y-4">
     {current?<><h3 className="font-semibold">{current.project} · {current.title}</h3>
+     <p className="break-words text-sm" role="status">{current.template_status||"Sin consulta registrada. Consultá o solicitá la aprobación de la plantilla antes de enviar."}</p>
      <p aria-live="polite">Pendientes {current.pending} · Enviados {current.sent} · Fallidos {current.failed} · En revisión {current.review} · Excluidos {current.excluded}</p>
      <div className="flex flex-wrap gap-2">
       <button className={button} onClick={()=>act('templates')}>Consultar o solicitar aprobación a Meta</button>

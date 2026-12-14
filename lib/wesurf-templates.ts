@@ -83,7 +83,7 @@ export async function submitTemplates(url:string,anonymous:boolean,allowCreate=t
   const created=await fetch(endpoint,{method:'POST',headers,body:JSON.stringify({name,language:'es_AR',category:'MARKETING',components}),signal:AbortSignal.timeout(15000)});
   const response=await created.json();
   if(!created.ok)throw Error('Meta rechazó la solicitud de plantilla. Código '+String(response.error?.code||'desconocido'));
-  result.push(name+' · '+response.status);
+  result.push(name+' · '+(response.status==='PENDING'?'en revisión por Meta':response.status));
  }
  return result;
 }
@@ -111,5 +111,24 @@ export async function syncWeSurfTemplate(){
    reason=e instanceof Error&&/^(Meta |Falta |No se pudo consultar Meta|No se encontró una cuenta)/.test(e.message)?e.message:'No se pudo completar la consulta de plantilla.';
   }
   await sql`UPDATE crm_wesurf_17 SET reason=${reason} WHERE phone='config' AND image=${job.image} AND reason='sync:running'`;
+ }finally{await releaseSharedDatabase(sql);}
+}
+
+export async function syncBroadcastTemplate(){
+ const sql=getSharedDatabase();
+ try{
+  const [ready]=await sql`SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='crm_broadcasts' AND column_name='template_status') AS ok`;
+  if(!ready.ok)return;
+  const [job]=await sql`UPDATE crm_broadcasts SET template_status='Consultando a Meta' WHERE id=(SELECT id FROM crm_broadcasts WHERE template_status='Solicitud pendiente' ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id,image,body`;
+  if(!job)return;
+  let status:string;
+  try{
+   const {broadcastTemplate}=await import('./broadcast-policy');
+   const [missing]=await sql`SELECT EXISTS(SELECT 1 FROM crm_broadcast_recipients r JOIN crm_leads l ON l.id=r.lead_id WHERE r.campaign=${job.id} AND trim(concat_ws(' ',nullif(trim(l.first_name),'-'),nullif(trim(l.last_name),'-')))='') AS anonymous`;
+   status=(await submitTemplates(job.image,job.body.includes('{{nombre}}')&&missing.anonymous,true,broadcastTemplate(job.id,job.body))).join(' · ');
+  }catch(e){
+   status=e instanceof Error&&/^(Meta |Falta |No se pudo consultar Meta|No se encontró una cuenta)/.test(e.message)?e.message:'No se pudo consultar la plantilla. Volvé a consultar a Meta.';
+  }
+  await sql`UPDATE crm_broadcasts SET template_status=${status} WHERE id=${job.id} AND template_status='Consultando a Meta'`;
  }finally{await releaseSharedDatabase(sql);}
 }
