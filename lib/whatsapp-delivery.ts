@@ -20,6 +20,13 @@ export async function applyWhatsAppDeliveryStatus(sql:any,messageId:string){
  if(!message)return false;
  const next=nextWhatsAppDeliveryStatus(message.status,event.status);
  await sql`UPDATE crm_whatsapp_messages SET status=${next} WHERE id=${message.id}`;
+ if(next==='failed'||next==='delivered'||next==='read'){
+  const [table]=await sql`SELECT to_regclass('public.crm_wesurf_17') IS NOT NULL ready`;
+  if(table.ready){
+   const [job]=await sql`UPDATE crm_wesurf_17 SET state=${next==='failed'?'failed':'sent'} WHERE provider=${messageId} RETURNING phone`;
+   if(job)await (await import('./wesurf-store')).syncLead(sql,job.phone);
+  }
+ }
  const jobs=await sql`SELECT j.id,j.lead_id,c.agent_id FROM crm_mia_sales_jobs j JOIN crm_mia_sales_control c ON c.run_id=j.run_id WHERE j.provider_id=${messageId} AND j.channel='whatsapp' AND j.lead_id=${message.lead_id}`;
  for(const job of jobs){
   if(next==='failed'){

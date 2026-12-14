@@ -10,7 +10,7 @@ import { sendWhatsAppCampaignImage,sendWhatsAppText,saveWhatsAppMessage,type Wha
 export async function deliverMiaReply(conversation:WhatsAppConversation,reply:string) {
  const buttons=miaOpeningButtons(reply);
  let opening:Awaited<ReturnType<typeof getOpeningCampaign>>=null;
- if(!/un agente comercial va a continuar|venías hablando|mantenemos la pausa/.test(reply))try {opening=await getInquiryCampaign(conversation.id);}catch(error){console.error('mia-campaign-inquiry-lookup-failed',{conversation_id:conversation.id});}
+ if(!/^(WeSurf Recoleta · UF |No tengo la disponibilidad actualizada de WeSurf|¿Con cuántas personas venís|¡Gracias por confirmar!|Gracias por avisarnos\.)/.test(reply)&&!/un agente comercial va a continuar|venías hablando|mantenemos la pausa/.test(reply))try {opening=await getInquiryCampaign(conversation.id);}catch(error){console.error('mia-campaign-inquiry-lookup-failed',{conversation_id:conversation.id});}
  if(!opening&&buttons?.some(b=>b.id==='mia_entry_availability'||b.id==='mia_entry_investment')) {
   try {opening=await getOpeningCampaign(conversation.id);}catch(error){console.error('mia-campaign-lookup-failed',{conversation_id:conversation.id,error:error instanceof Error?error.message:'unknown'});}
  }

@@ -458,6 +458,12 @@ export async function generateWhatsAppAiReply(messages: WhatsAppMessage[]): Prom
   const id = messages[0]?.conversationId;
   if (!id || !miaAccessAllows(await getMiaAccess(), id)) return null;
   const history = await listWhatsAppMessages(id, null);
+  const last=history.filter(m=>!['historical','cleared'].includes(m.status)).at(-1);
+  if(last?.direction==='inbound'){
+    const {eventReply}=await import('./wesurf-store');
+    const result=await eventReply(id,last.id,last.content);
+    if(result!==undefined)return result;
+  }
   return generateMiaResetReply(id, history, () => loadWhatsAppLeadContext(id));
 }
 
