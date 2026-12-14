@@ -17,26 +17,45 @@ import {getMiaAccess,miaAccessAllows} from '@/lib/mia-access';
 export const maxDuration=120;
 async function channel(){
  const saved=await getWhatsAppChannelCredentials();
- const waba=process.env.WHATSAPP_WABA_ID||process.env.WHATSAPP_BUSINESS_ACCOUNT_ID||saved?.wabaId;
+ let waba=process.env.WHATSAPP_WABA_ID||process.env.WHATSAPP_BUSINESS_ACCOUNT_ID||saved?.wabaId;
+ if(!waba){
+  const sql=getSharedDatabase();
+  try{
+   const [row]=await sql`SELECT value FROM crm_whatsapp_agent_settings WHERE key='mia-sales-waba-v1'`;
+   const account=row?JSON.parse(row.value):null;
+   if(account?.phoneNumberId===firstContactWhatsAppPhoneId()&&/^\d+$/.test(account.wabaId))waba=account.wabaId;
+  }finally{await releaseSharedDatabase(sql);}
+ }
  const token=process.env.WHATSAPP_ACCESS_TOKEN||saved?.accessToken||process.env.META_ACCESS_TOKEN;
- if(!waba||!token)throw Error('Falta conectar la cuenta de plantillas de WhatsApp.');
+ if(!waba)throw Error('No se encontró una cuenta de plantillas asociada al número de MIA.');
+ if(!token)throw Error('Falta autorizar el envío en WhatsApp Business.');
  const version=process.env.WHATSAPP_GRAPH_VERSION||'v23.0';
  const base='https://graph.facebook.com/'+version+'/';
  const headers={Authorization:'Bearer '+token,'Content-Type':'application/json'};
  return {base,headers,version,token,waba};
 }
+async function lookupTemplate(name:string){
+ const channelInfo=await channel();
+ const {base,waba,token}=channelInfo;
+ const endpoint=base+waba+'/message_templates';
+ for(const management of new Set([process.env.META_ACCESS_TOKEN,token])){
+  if(!management)continue;
+  const headers={Authorization:'Bearer '+management,'Content-Type':'application/json'};
+  const res=await fetch(endpoint+'?name='+name+'&fields=name,status,language,components',{headers,cache:'no-store',signal:AbortSignal.timeout(10000)});
+  const found=await res.json();
+  if(res.ok&&Array.isArray(found.data))return {endpoint,headers,management,templates:found.data,channelInfo};
+ }
+ throw Error('No se pudo consultar Meta. Revisá los permisos de plantillas.');
+}
 async function submitTemplates(url:string,anonymous:boolean){
- const {base,headers,token,waba}=await channel();
+
  const {getWhatsAppAppId}=await import('@/lib/meta-app-config');
  const info=await validateCampaignImage(url);
  const result:string[]=[];
  for(const named of anonymous?[true,false]:[true]){
   const name=named?'wesurf_inauguracion_17_dic':'wesurf_inauguracion_17_dic_sin_nombre';
-  const endpoint=base+waba+'/message_templates';
-  const lookup=await fetch(endpoint+'?name='+name+'&fields=name,status,language,components',{headers,cache:'no-store',signal:AbortSignal.timeout(10000)});
-  const found=await lookup.json();
-  if(!lookup.ok)throw Error('No se pudo consultar Meta. Revisá los permisos de plantillas.');
-  const existing=found.data?.find((t:any)=>t.name===name&&t.language==='es_AR');
+  const {endpoint,headers,management:token,templates,channelInfo:{base}}=await lookupTemplate(name);
+  const existing=templates.find((t:any)=>t.name===name&&t.language==='es_AR');
   if(existing){result.push(name+' · '+existing.status);continue;}
   const media=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(10000)});
   const bytes=await media.arrayBuffer();
@@ -56,11 +75,11 @@ async function submitTemplates(url:string,anonymous:boolean){
  return result;
 }
 async function approved(name:string){
- const {base,headers,version,token,waba}=await channel();
+
  const templateName=name?'wesurf_inauguracion_17_dic':'wesurf_inauguracion_17_dic_sin_nombre';
- const res=await fetch(base+waba+'/message_templates?name='+templateName+'&fields=name,status,language,components',{headers,cache:'no-store',signal:AbortSignal.timeout(8000)});
- const template=(await res.json()).data?.find((t:any)=>t.name===templateName&&t.status==='APPROVED'&&t.components.length===2&&t.components.some((c:any)=>c.type==='HEADER'&&c.format==='IMAGE')&&t.components.some((c:any)=>c.type==='BODY'&&c.text===caption(name?'{{1}}':'')));
- if(!res.ok||!template)throw Error('Falta plantilla multimedia aprobada con el texto exacto de '+templateName);
+ const {templates,channelInfo:{base,headers,version,token}}=await lookupTemplate(templateName);
+ const template=templates.find((t:any)=>t.name===templateName&&t.status==='APPROVED'&&t.components.length===2&&t.components.some((c:any)=>c.type==='HEADER'&&c.format==='IMAGE')&&t.components.some((c:any)=>c.type==='BODY'&&c.text===caption(name?'{{1}}':'')));
+ if(!template)throw Error('Falta plantilla multimedia aprobada con el texto exacto de '+templateName);
  return {base,headers,version,token,template};
 }
 async function dispatch(sql:any,r:any,url:string,actor:string,retry:boolean){
