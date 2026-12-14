@@ -15,7 +15,7 @@ import {reconcileWhatsAppDelivery} from '@/lib/whatsapp-delivery';
 import {prepareMiaConversation} from '@/lib/mia-conversation-activation';
 import {getMiaAccess,miaAccessAllows} from '@/lib/mia-access';
 export const maxDuration=120;
-async function approved(name:string){
+async function channel(){
  const saved=await getWhatsAppChannelCredentials();
  const waba=process.env.WHATSAPP_WABA_ID||process.env.WHATSAPP_BUSINESS_ACCOUNT_ID||saved?.wabaId;
  const token=process.env.WHATSAPP_ACCESS_TOKEN||saved?.accessToken||process.env.META_ACCESS_TOKEN;
@@ -23,6 +23,40 @@ async function approved(name:string){
  const version=process.env.WHATSAPP_GRAPH_VERSION||'v23.0';
  const base='https://graph.facebook.com/'+version+'/';
  const headers={Authorization:'Bearer '+token,'Content-Type':'application/json'};
+ return {base,headers,version,token,waba};
+}
+async function submitTemplates(url:string,anonymous:boolean){
+ const {base,headers,token,waba}=await channel();
+ const {getWhatsAppAppId}=await import('@/lib/meta-app-config');
+ const info=await validateCampaignImage(url);
+ const result:string[]=[];
+ for(const named of anonymous?[true,false]:[true]){
+  const name=named?'wesurf_inauguracion_17_dic':'wesurf_inauguracion_17_dic_sin_nombre';
+  const endpoint=base+waba+'/message_templates';
+  const lookup=await fetch(endpoint+'?name='+name+'&fields=name,status,language,components',{headers,cache:'no-store',signal:AbortSignal.timeout(10000)});
+  const found=await lookup.json();
+  if(!lookup.ok)throw Error('No se pudo consultar Meta. Revisá los permisos de plantillas.');
+  const existing=found.data?.find((t:any)=>t.name===name&&t.language==='es_AR');
+  if(existing){result.push(name+' · '+existing.status);continue;}
+  const media=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(10000)});
+  const bytes=await media.arrayBuffer();
+  if(!media.ok||bytes.byteLength!==info.size)throw Error('La imagen cambió. Volvé a cargarla.');
+  const session=await fetch(base+getWhatsAppAppId()+'/uploads?file_length='+info.size+'&file_type='+encodeURIComponent(info.mimeType),{method:'POST',headers,signal:AbortSignal.timeout(10000)});
+  const upload=await session.json();
+  if(!session.ok||!upload.id?.startsWith('upload:'))throw Error('Meta no autorizó la carga de la invitación.');
+  const file=await fetch(base+upload.id,{method:'POST',headers:{Authorization:'OAuth '+token,file_offset:'0','Content-Type':'application/octet-stream'},body:bytes,signal:AbortSignal.timeout(15000)});
+  const handle=await file.json();
+  if(!file.ok||!handle.h)throw Error('Meta no aceptó la imagen de ejemplo.');
+  const components=[{type:'HEADER',format:'IMAGE',example:{header_handle:[handle.h]}},{type:'BODY',text:caption(named?'{{1}}':''),...(named?{example:{body_text:[['María González']]}}:{})}];
+  const created=await fetch(endpoint,{method:'POST',headers,body:JSON.stringify({name,language:'es_AR',category:'MARKETING',components}),signal:AbortSignal.timeout(15000)});
+  const response=await created.json();
+  if(!created.ok)throw Error('Meta rechazó la solicitud de plantilla. Código '+String(response.error?.code||'desconocido'));
+  result.push(name+' · '+response.status);
+ }
+ return result;
+}
+async function approved(name:string){
+ const {base,headers,version,token,waba}=await channel();
  const templateName=name?'wesurf_inauguracion_17_dic':'wesurf_inauguracion_17_dic_sin_nombre';
  const res=await fetch(base+waba+'/message_templates?name='+templateName+'&fields=name,status,language,components',{headers,cache:'no-store',signal:AbortSignal.timeout(8000)});
  const template=(await res.json()).data?.find((t:any)=>t.name===templateName&&t.status==='APPROVED'&&t.components.length===2&&t.components.some((c:any)=>c.type==='HEADER'&&c.format==='IMAGE')&&t.components.some((c:any)=>c.type==='BODY'&&c.text===caption(name?'{{1}}':'')));
@@ -90,6 +124,10 @@ async function handle(req:NextRequest){
   const [config]=await sql`SELECT image FROM crm_wesurf_17 WHERE phone='config'`;
   const leads=await audience(sql);
   const issues=new Set<string>();
+  if(body.action==='templates'){
+   if(!config.image||Date.now()>=deadline)throw Error('Falta la invitación o terminó el evento.');
+   for(const status of await submitTemplates(config.image,leads.some((r:any)=>!r.name.trim())))issues.add(status);
+  }
   if(['send','retry'].includes(body.action)){
    if(!config.image||Date.now()>=deadline)throw Error('Falta la invitación o terminó el evento.');
    for(const r of leads){

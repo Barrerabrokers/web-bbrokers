@@ -38,6 +38,7 @@ export function WeSurfEvent(){
   <label className="block">{data?.image?'Reemplazar imagen':'Cargar invitación para habilitar el envío'} · JPG o PNG hasta 5 MB
   <input className="block py-2" type="file" disabled={busy} accept="image/jpeg,image/png" onChange={e=>{const f=e.target.files?.[0];if(f)void run('image',f);e.target.value='';}}/></label>
   <div className="flex flex-wrap gap-3">
+   <button className="rounded-lg border px-4 py-2 disabled:opacity-50" disabled={disabled} onClick={()=>void run('templates')}>Consultar o solicitar aprobación a Meta</button>
    <button className="rounded-lg bg-teal-800 px-4 py-2 text-white disabled:opacity-50" disabled={disabled||!data?.pending} onClick={()=>void run('send')}>Enviar pendientes</button>
    <button className="rounded-lg border px-4 py-2 disabled:opacity-50" disabled={disabled||!data?.failed} onClick={()=>void run('retry')}>Reintentar solo fallidos</button>
    <button disabled={busy} onClick={()=>void run()}>Actualizar</button>
