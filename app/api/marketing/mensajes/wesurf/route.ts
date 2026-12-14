@@ -1,69 +1,12 @@
 import {NextRequest,NextResponse} from 'next/server';
 import {campaignAdmin,campaignError} from '@/lib/campaign-message-api';
 import {getSharedDatabase,releaseSharedDatabase} from '@/lib/database-pool';
-import {schema,audience,syncLead} from '@/lib/wesurf-store';
-import {deadline,caption} from '@/lib/wesurf-event';
+import {schema,audience} from '@/lib/wesurf-store';
+import {deadline} from '@/lib/wesurf-event';
 import {validateCampaignImage} from '@/lib/campaign-message-image';
-import {ensurePilotConversation} from '@/lib/mia-sales-worker';
-import {firstContactWhatsAppPhoneId} from '@/lib/whatsapp-inbox-scope';
-import {getWhatsAppChannelCredentials} from '@/lib/whatsapp-credentials';
-import {saveWhatsAppMessage,sendWhatsAppCampaignImage} from '@/lib/whatsapp-inbox';
-import {claimWhatsAppHumanSend,releaseWhatsAppSend} from '@/lib/whatsapp-turn-lock';
-import {assertWhatsAppRegistered,recordWhatsAppRegistrationFailure} from '@/lib/whatsapp-registration';
-import {checkWhatsAppRegistrationError} from '@/lib/whatsapp-send';
-import {reconcileWhatsAppDelivery} from '@/lib/whatsapp-delivery';
-import {prepareMiaConversation} from '@/lib/mia-conversation-activation';
-import {getMiaAccess,miaAccessAllows} from '@/lib/mia-access';
 export const maxDuration=120;
-import {submitTemplates,approved} from '@/lib/wesurf-templates';
-async function dispatch(sql:any,r:any,url:string,actor:string,retry:boolean){
- const pid=firstContactWhatsAppPhoneId();
- const [prior]=await sql`SELECT id FROM crm_whatsapp_conversations WHERE lead_id=${r.id} AND channel='whatsapp' AND business_phone_number_id=${pid} LIMIT 1`;
- const prepared=prior?null:await approved(r.name);
- const id=await ensurePilotConversation(sql,{id:r.id,phone:r.number,country_code:'',first_name:r.name},{agent_id:r.assigned_agent_id});
- const [chat]=await sql`SELECT c.phone,EXISTS(SELECT 1 FROM crm_whatsapp_messages WHERE conversation_id=c.id AND direction='inbound' AND status NOT IN ('historical','cleared') AND created_at>now()-interval '23 hours') AS recent FROM crm_whatsapp_conversations c WHERE c.id=${id} AND c.ai_enabled AND c.status='open' AND c.lead_id=${r.id} AND NOT EXISTS(SELECT 1 FROM crm_whatsapp_messages WHERE conversation_id=c.id AND ((direction='outbound' AND status NOT IN ('failed','error') AND content LIKE '%qU8UWBq31BrzFjTu7%') OR (direction='inbound' AND content ~* '(no me contactes|no me escribas|^baja$|^stop$|no quiero recibir)')))`;
- if(!chat)return 'Chat pausado, atendido o excluido.';
- const info=await validateCampaignImage(url);
- const auth=chat.recent?null:prepared??await approved(r.name);
- if(!miaAccessAllows(await getMiaAccess(),id))return 'MIA está pausada para este chat.';
- const eligibility=await prepareMiaConversation(id);
- if(!eligibility.allowed||eligibility.resume)return 'Este chat requiere atención humana.';
- const lock=await claimWhatsAppHumanSend(id,actor,true);
- try{
-  const live=(await audience(sql)).find((x:any)=>x.id===r.id&&x.number===r.number&&x.content===r.content);
-  if(!live||Date.now()>=deadline)return 'La ficha cambió o terminó el evento.';
-  const claimed=await sql`UPDATE crm_wesurf_17 SET state='sending',conversation_id=${id},image=${url},provider=null WHERE phone=${r.number} AND lead_id=${r.id} AND state=${retry?'failed':'pending'} AND EXISTS(SELECT 1 FROM crm_wesurf_17 WHERE phone='config' AND image=${url}) RETURNING phone`;
-  if(!claimed.length)return;
-  let provider:string|undefined;
-  try{
-   if(!auth)provider=await sendWhatsAppCampaignImage(chat.phone,url,r.content,pid);
-   else{
-    await assertWhatsAppRegistered({phoneNumberId:pid,token:auth.token},auth.version);
-    const components:any[]=[{type:'header',parameters:[{type:'image',image:{link:url}}]}];
-    if(r.name)components.push({type:'body',parameters:[{type:'text',text:r.name}]});
-    const response=await fetch(auth.base+pid+'/messages',{method:'POST',headers:auth.headers,signal:AbortSignal.timeout(15000),body:JSON.stringify({messaging_product:'whatsapp',to:chat.phone,type:'template',template:{name:auth.template.name,language:{code:auth.template.language},components}})});
-    const body=await response.json();
-    if(!response.ok&&body.error){
-     await sql`UPDATE crm_wesurf_17 SET state='failed',reason=${String(body.error.code)} WHERE phone=${r.number}`;
-     try{checkWhatsAppRegistrationError(pid,body);}catch(e){await recordWhatsAppRegistrationFailure(e,chat.phone,r.content);throw e;}
-     return 'Meta rechazó el envío.';
-    }
-    provider=body.messages?.[0]?.id;
-   }
-   if(!provider)throw Error('Sin confirmación');
-   await sql.begin(async(tx:any)=>{
-    await tx`UPDATE crm_wesurf_17 SET provider=${provider},state='sent',sent_at=now(),reason=null WHERE phone=${r.number}`;
-    await syncLead(tx,r.number);
-   });
-   await saveWhatsAppMessage({conversationId:id,whatsappMessageId:provider,direction:'outbound',senderType:'ai',content:r.content,attachment:{...info,type:'image',storagePath:'',url}});
-   await reconcileWhatsAppDelivery(provider);
-  }catch(e){
-   const failed=e instanceof Error&&['WhatsAppImageRejectedError','WhatsAppRegistrationError'].includes(e.constructor.name);
-   await sql`UPDATE crm_wesurf_17 SET state=${failed?'failed':'review'} WHERE phone=${r.number} AND state='sending'`;
-   throw Error('Revisá el resultado del envío en WhatsApp.');
-  }
- }finally{await releaseWhatsAppSend(id,lock);}
-}
+import {submitTemplates} from '@/lib/wesurf-templates';
+import {dispatch} from '@/lib/broadcast-dispatch';
 async function handle(req:NextRequest){
  const sql=getSharedDatabase();
  try{

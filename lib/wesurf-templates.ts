@@ -1,3 +1,12 @@
+import {personalize} from './broadcast-policy';
+type Spec={key:string;text:string};
+function bodyFor(named:boolean,spec?:Spec){
+ const value=named?'{{1}}':'';
+ return spec?personalize(spec.text,value):caption(value);
+}
+function keyFor(named:boolean,spec?:Spec){
+ return (spec?.key||'wesurf_inauguracion_17_dic')+(named?'':'_sin_nombre');
+}
 import {getSharedDatabase,releaseSharedDatabase} from '@/lib/database-pool';
 import {firstContactWhatsAppPhoneId} from '@/lib/whatsapp-inbox-scope';
 import {getWhatsAppChannelCredentials} from '@/lib/whatsapp-credentials';
@@ -5,12 +14,12 @@ import {validateCampaignImage} from '@/lib/campaign-message-image';
 import {deadline,caption} from '@/lib/wesurf-event';
 import {audience} from '@/lib/wesurf-store';
 
-export function templateStatus(templates:any[],name:string,named:boolean){
+export function templateStatus(templates:any[],name:string,named:boolean,spec?:Spec){
  const rows=templates.filter(t=>t.name===name);
  const label='Plantilla '+name+' · ';
  const matches=(t:any)=>Array.isArray(t.components)&&t.components.length===2&&
   t.components.some((c:any)=>c.type==='HEADER'&&c.format==='IMAGE')&&
-  t.components.some((c:any)=>c.type==='BODY'&&c.text===caption(named?'{{1}}':''));
+  t.components.some((c:any)=>c.type==='BODY'&&c.text===bodyFor(named,spec));
  const template=rows.find(t=>t.status==='APPROVED'&&matches(t));
  if(template)return {present:true,template,message:label+'aprobada con imagen y texto exacto.'};
  const row=rows.find(t=>t.language==='es_AR');
@@ -51,15 +60,15 @@ async function lookupTemplate(name:string){
  }
  throw Error('No se pudo consultar Meta. Revisá los permisos de plantillas.');
 }
-export async function submitTemplates(url:string,anonymous:boolean,allowCreate=true){
+export async function submitTemplates(url:string,anonymous:boolean,allowCreate=true,spec?:Spec){
 
  const {getWhatsAppAppId}=await import('@/lib/meta-app-config');
  const info=await validateCampaignImage(url);
  const result:string[]=[];
  for(const named of anonymous?[true,false]:[true]){
-  const name=named?'wesurf_inauguracion_17_dic':'wesurf_inauguracion_17_dic_sin_nombre';
+  const name=keyFor(named,spec);
   const {endpoint,headers,management:token,templates,channelInfo:{base}}=await lookupTemplate(name);
-  const check=templateStatus(templates,name,named);
+  const check=templateStatus(templates,name,named,spec);
   if(check.present||!allowCreate){result.push(check.message);continue;}
   const media=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(10000)});
   const bytes=await media.arrayBuffer();
@@ -70,7 +79,7 @@ export async function submitTemplates(url:string,anonymous:boolean,allowCreate=t
   const file=await fetch(base+upload.id,{method:'POST',headers:{Authorization:'OAuth '+token,file_offset:'0','Content-Type':'application/octet-stream'},body:bytes,signal:AbortSignal.timeout(15000)});
   const handle=await file.json();
   if(!file.ok||!handle.h)throw Error('Meta no aceptó la imagen de ejemplo.');
-  const components=[{type:'HEADER',format:'IMAGE',example:{header_handle:[handle.h]}},{type:'BODY',text:caption(named?'{{1}}':''),...(named?{example:{body_text:[['María González']]}}:{})}];
+  const components=[{type:'HEADER',format:'IMAGE',example:{header_handle:[handle.h]}},{type:'BODY',text:bodyFor(named,spec),...(named&&(!spec||spec.text.includes('{{nombre}}'))?{example:{body_text:[['María González']]}}:{})}];
   const created=await fetch(endpoint,{method:'POST',headers,body:JSON.stringify({name,language:'es_AR',category:'MARKETING',components}),signal:AbortSignal.timeout(15000)});
   const response=await created.json();
   if(!created.ok)throw Error('Meta rechazó la solicitud de plantilla. Código '+String(response.error?.code||'desconocido'));
@@ -78,11 +87,11 @@ export async function submitTemplates(url:string,anonymous:boolean,allowCreate=t
  }
  return result;
 }
-export async function approved(name:string){
+export async function approved(name:string,spec?:Spec){
 
- const templateName=name?'wesurf_inauguracion_17_dic':'wesurf_inauguracion_17_dic_sin_nombre';
+ const templateName=keyFor(!!name||!!spec&&!spec.text.includes('{{nombre}}'),spec);
  const {templates,channelInfo:{base,headers,version,token}}=await lookupTemplate(templateName);
- const {template,message}=templateStatus(templates,templateName,!!name);
+ const {template,message}=templateStatus(templates,templateName,!!name,spec);
  if(!template)throw Error(message);
  return {base,headers,version,token,template};
 }
