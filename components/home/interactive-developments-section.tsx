@@ -1,11 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { Development } from "@/types";
 import { formatPrice, formatPriceARS } from "@/lib/utils";
 
-const perPage = 6;
 const filters = ["Todos", "En construcción", "Terminados"] as const;
 const control = "min-h-11 rounded-full border px-4 py-2 text-sm focus-visible:outline-offset-4";
 
@@ -71,15 +70,11 @@ function ProjectCard({ d }: { d: Development }) {
 export function InteractiveDevelopmentsSection({ developments }: { developments: Development[] }) {
   const [filter, setFilter] = useState<typeof filters[number]>("Todos");
   const [area, setArea] = useState("");
-  const [page, setPage] = useState(1);
-  const grid = useRef<HTMLDivElement>(null);
   const areas = Array.from(new Set(developments.map(neighborhood))).sort((a,b) => a.localeCompare(b,"es"));
   const matches = developments.filter(d =>
     (!area || neighborhood(d) === area) &&
     (filter === "Todos" || (filter === "Terminados" ? finished(d) : d.status === "en_construccion"))
   );
-  const pages = Math.ceil(matches.length / perPage);
-  const first = (page - 1) * perPage;
 
   return (
     <section id="desarrollos" className="bg-[#070707] py-20 text-[#f8f5ef] md:py-28 lg:py-36">
@@ -95,37 +90,26 @@ export function InteractiveDevelopmentsSection({ developments }: { developments:
             Una selección de desarrollos con ubicación, financiación y salida comercial clara para entrar desde el inicio de la obra.
           </p>
         </div>
-        <div ref={grid} tabIndex={-1} className="mt-12 scroll-mt-28 outline-none">
+        <div className="mt-12">
           <div className="mb-6 flex flex-wrap items-center gap-2">
             {filters.map(label => (
               <button key={label} type="button" aria-pressed={filter === label}
-                onClick={() => { setFilter(label); setPage(1); if (label === "Todos") setArea(""); }}
+                onClick={() => { setFilter(label); if (label === "Todos") setArea(""); }}
                 className={control + " border-white/40 hover:border-white aria-pressed:bg-[#f8f5ef] aria-pressed:text-ink"}>
                 {label}
               </button>
             ))}
             <select aria-label="Por barrio" value={area} className={control + " max-w-full border-white/40 bg-[#151415] sm:ml-auto"}
-              onChange={e => { setArea(e.target.value); setPage(1); }}>
+              onChange={e => { setArea(e.target.value); }}>
               <option value="">Por barrio</option>
               {areas.map(name => <option key={name}>{name}</option>)}
             </select>
           </div>
-          <p role="status" className="sr-only">{matches.length} desarrollos. {pages > 0 && `Página ${page} de ${pages}`}</p>
+          <p role="status" className="sr-only">{matches.length} desarrollos.</p>
           <div className="grid auto-rows-fr grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {matches.slice(first, first + perPage).map(d => <ProjectCard key={d.id} d={d} />)}
+            {matches.map(d => <ProjectCard key={d.id} d={d} />)}
           </div>
           {!matches.length && <p className="py-8">No hay desarrollos con esos filtros. Elegí Todos para volver a verlos.</p>}
-          {pages > 1 && (
-            <nav aria-label="Páginas de desarrollos" className="mt-8 flex flex-wrap justify-center gap-2">
-              {Array.from({length:pages},(_,i)=>i+1).map(n => (
-                <button type="button" key={n} aria-label={`Página ${n}`} aria-current={n === page ? "page" : undefined}
-                  onClick={() => { setPage(n); grid.current?.focus({preventScroll:true}); grid.current?.scrollIntoView(); }}
-                  className={control + " border-white/40 aria-[current=page]:bg-[#f8f5ef] aria-[current=page]:text-ink"}>
-                  {n}
-                </button>
-              ))}
-            </nav>
-          )}
           <div className="mt-10 text-center">
             <Link href="/desarrollos" className="border-b border-[#d8c4af] pb-1">Ver todos los desarrollos</Link>
           </div>
