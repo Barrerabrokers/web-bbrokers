@@ -1,3 +1,4 @@
+import { ResaleSheet } from "@/components/resale-sheet";
 import { Suspense } from "react";
 import { MetaCatalogEvent } from "@/components/meta-website-tracking";
 import { localizePublicMetadata } from "@/lib/i18n/metadata";
@@ -272,6 +273,7 @@ export default async function PropertyDetailPage({
                   <a href="#consulta" className="btn-primary w-full">
                     Consultar
                   </a>
+                  {property.category === "usados" && <ResaleSheet property={property} pdfUrl={pdfUrl} />}
                   <a href={pdfUrl} target="_blank" rel="noreferrer" className="btn-outline w-full">
                     Abrir PDF
                   </a>

@@ -10,7 +10,8 @@ import { ViewportVideo } from "@/components/viewport-video";
 import styles from "./unit-sheet.module.css";
 
 interface Props {
-  unit: Unit; developmentName: string; developmentLocation?: string; canSeePrices: boolean;
+  resaleFacts?: string[][];
+  unit: Omit<Unit, "id" | "developmentId" | "features">; developmentName: string; developmentLocation?: string; canSeePrices: boolean;
   features: string[]; imageIndex: number; onImageChange: (index: number) => void;
   comments: string; onCommentsChange: (value: string) => void;
   pdfHref: string; whatsAppHref: string; mailHref: string; onClose: () => void;
@@ -40,7 +41,7 @@ export function UnitSheet(p: Props) {
     };
   }, []);
   const payment = Boolean(unit.downPayment || unit.installmentCount || unit.installmentValue);
-  const facts = [
+  const facts = p.resaleFacts ?? [
     ...(p.extraFacts || []),
     p.canSeePrices ? ["Precio final", formatPrice(unit.price)] : null,
     unit.area > 0 ? ["Cubiertos", `${unit.area} m²`] : null,
@@ -57,7 +58,7 @@ export function UnitSheet(p: Props) {
         <header className={styles.header}>
           <div>
             <p className={styles.eyebrow}>{p.developmentName}</p>
-            <h2 id="unit-sheet-title">{parking ? unit.unitNumber : `Unidad ${unit.unitNumber}`}</h2>
+            <h2 id="unit-sheet-title">{p.resaleFacts || parking ? unit.unitNumber : `Unidad ${unit.unitNumber}`}</h2>
             <p className={styles.subtitle}>
               {p.typologyLabel || (parking ? accessoryUnitLabel(unit) : `${unit.bedrooms || 1} ambiente${unit.bedrooms > 1 ? "s" : ""}${unit.bathrooms > 0 ? ` · ${unit.bathrooms} baño${unit.bathrooms > 1 ? "s" : ""}` : ""}`)}
               {unit.floor ? ` · Piso ${unit.floor}` : ""}{unit.orientation ? ` · ${unit.orientation}` : ""}
@@ -89,7 +90,7 @@ export function UnitSheet(p: Props) {
                   {unit.installmentValue ? <div><span>{unit.installmentCount || ""} cuotas de</span><strong>{formatPrice(unit.installmentValue)}</strong></div> : null}
                 </div>}
                 <dl className={styles.facts}>{facts.map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-                {unit.description?.includes('se pesifican') && unit.description?.includes('CAC') && <p className={styles.note}>Cuotas de referencia en USD, pesificadas al reservar y ajustadas por CAC. Condiciones completas en Detalles.</p>}
+                {!p.resaleFacts && unit.description?.includes('se pesifican') && unit.description?.includes('CAC') && <p className={styles.note}>Cuotas de referencia en USD, pesificadas al reservar y ajustadas por CAC. Condiciones completas en Detalles.</p>}
                 <p className={styles.location}>{p.developmentLocation}</p>
                 <p className={styles.status}>{unit.status === 'disponible' ? 'Disponible' : unit.status === 'reservada' ? 'Reservada' : 'Vendida'}</p>
               </>}

@@ -1,3 +1,6 @@
+import { absoluteUrl } from "@/lib/seo";
+import { createShareToken, withShareParam } from "@/lib/share-token";
+import { ResaleSheet } from "@/components/resale-sheet";
 import { SortableCatalog } from "@/components/admin/sortable-catalog";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -113,6 +116,14 @@ export default async function PropertiesAdminPage() {
                 />
               </div>
 
+              {property.category === "usados" && (
+                <div className="mb-3">
+                  <ResaleSheet property={property} pdfUrl={absoluteUrl(withShareParam(
+                    `/api/properties/${property.id}/ficha`,
+                    property.visibility === "agents" ? createShareToken("property", property.id) : undefined
+                  ))} />
+                </div>
+              )}
               <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-ink0 pt-3 border-t border-ink/15">
                 {property.bedrooms ? (
                   <span>

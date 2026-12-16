@@ -1,3 +1,4 @@
+import { resaleFacts } from "@/lib/resale-facts";
 import { canReadListing } from "@/lib/listing-visibility-policy";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
@@ -33,6 +34,8 @@ export async function GET(
       property.visibility === "agents" ? shareToken || undefined : undefined
     )
   );
+  const resale = property.category === "usados";
+  const comments = resale && new URL(request.url).searchParams.get("comments")?.trim().slice(0, 900);
   const pdfImages = await loadPdfImages(property.images, 4);
   const pdf = createTextPdf({
     title: property.title,
@@ -40,20 +43,31 @@ export async function GET(
     images: pdfImages,
     lines: [
       { text: "Ficha de propiedad", size: 13, bold: true, gapAfter: 12 },
-      { text: `Precio: ${formatPrice(property.price)}`, size: 14, bold: true },
-      ...(property.expenses
-        ? [{ text: `Expensas: ${formatPriceARS(property.expenses)}/mes`, size: 11 }]
-        : []),
-      { text: `Estado: ${property.status}`, size: 11 },
-      { text: `Categoria: ${property.category}`, size: 11 },
-      { text: `Superficie: ${property.area} m2`, size: 11 },
-      ...(property.bedrooms ? [{ text: `Dormitorios: ${property.bedrooms}`, size: 11 }] : []),
-      ...(property.bathrooms ? [{ text: `Banos: ${property.bathrooms}`, size: 11 }] : []),
-      { text: "Descripcion", size: 14, bold: true, gapAfter: 8 },
+      ...(resale ? [
+        ...resaleFacts(property).map(([label, value], i) => ({
+          text: `${label}: ${value.replace("m²", "m2")}`, size: i === 0 ? 14 : 11, bold: i === 0,
+        })),
+        { text: `Estado: ${property.status}`, size: 11 },
+      ] : [
+        { text: `Precio: ${formatPrice(property.price)}`, size: 14, bold: true },
+        ...(property.expenses
+          ? [{ text: `Expensas: ${formatPriceARS(property.expenses)}/mes`, size: 11 }]
+          : []),
+        { text: `Estado: ${property.status}`, size: 11 },
+        { text: `Categoria: ${property.category}`, size: 11 },
+        { text: `Superficie: ${property.area} m2`, size: 11 },
+        ...(property.bedrooms ? [{ text: `Dormitorios: ${property.bedrooms}`, size: 11 }] : []),
+        ...(property.bathrooms ? [{ text: `Banos: ${property.bathrooms}`, size: 11 }] : []),
+      ]),
+      ...(comments ? [
+        { text: "Comentarios", size: 14, bold: true, gapAfter: 8 },
+        { text: comments, size: 11, gapAfter: 14 },
+      ] : []),
+      { text: "Descripción", size: 14, bold: true, gapAfter: 8 },
       { text: property.description, size: 11, gapAfter: 14 },
       ...(property.features.length > 0
         ? [
-            { text: "Caracteristicas", size: 14, bold: true, gapAfter: 8 },
+            { text: "Características", size: 14, bold: true, gapAfter: 8 },
             ...property.features.map((feature) => ({ text: `- ${feature}`, size: 10, gapAfter: 4 })),
           ]
         : []),
