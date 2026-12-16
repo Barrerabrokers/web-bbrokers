@@ -21,13 +21,11 @@ export default async function ListingMailPage({ params }: { params: Promise<{ id
   const token = property.visibility === "agents" ? createShareToken("property", id) : undefined;
   const pageUrl = absoluteUrl(withListingPreviewParam(withShareParam(`/propiedades/${id}`, token), property.images[0]));
   const coverUrl = absoluteUrl(withListingPreviewParam(withShareParam(`/api/properties/${id}/portada`, token), property.images[0]));
-  const pdfUrl = absoluteUrl(withShareParam(`/api/properties/${id}/ficha`, token));
-  const body = `Hola,\n\nTe comparto esta propiedad: ${property.title}\n\nVer propiedad: ${pageUrl}\n\nVer ficha PDF: ${pdfUrl}`;
+  const body = `Hola,\n\nTe comparto esta propiedad: ${property.title}\n\nVer propiedad: ${pageUrl}`;
   const draft: ListingMailDraft = { subject: `Ficha de propiedad - ${property.title}`, body, imageUrls: [coverUrl], contentBlocks: [
     { id: "listing-intro", type: "text", text: `Hola,\n\nTe comparto esta propiedad: ${property.title}` },
     { id: "listing-cover", type: "image", url: coverUrl, alt: property.title, width: 100, linkUrl: pageUrl },
     { id: "listing-link", type: "button", label: "Ver propiedad", url: pageUrl },
-    { id: "listing-pdf", type: "button", label: "Ver ficha PDF", url: pdfUrl },
   ] };
   return <ListingMailRecipient title={property.title} coverUrl={coverUrl} draft={draft} currentAgentId={session.user.id} />;
 }

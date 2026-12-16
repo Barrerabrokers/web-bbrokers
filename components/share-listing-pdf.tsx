@@ -6,7 +6,7 @@ import { openMailShare } from "@/lib/mail-share";
 
 type ShareListingPdfProps = {
   title: string;
-  pdfUrl: string;
+  pdfUrl?: string;
   pageUrl: string;
   coverUrl?: string;
   mailComposerUrl?: string;
@@ -32,8 +32,8 @@ export function ShareListingPdf({
   const pageText = `Te comparto la ficha online de ${typeLabel === "propiedad" ? "esta propiedad" : "este desarrollo"}: ${title}\n\n${pageUrl}`;
   // Put the HTML listing first so WhatsApp can read its cover image metadata.
   const pdfText = `${pageText}\n\nFicha PDF: ${pdfUrl}`;
-  const mailSubject = `Ficha PDF - ${title}`;
-  const mailBody = `Hola,\n\nTe comparto la ficha PDF de este ${typeLabel}:\n${pdfUrl}\n\nTambién podés verlo online:\n${pageUrl}`;
+  const mailSubject = pdfUrl ? `Ficha PDF - ${title}` : `Ficha online - ${title}`;
+  const mailBody = pdfUrl ? `Hola,\n\nTe comparto la ficha PDF de este ${typeLabel}:\n${pdfUrl}\n\nTambién podés verlo online:\n${pageUrl}` : pageText;
   function shareMail() {
     if (mailComposerUrl) { window.location.assign(mailComposerUrl); return; }
     void openMailShare(mailSubject, mailBody);
@@ -66,10 +66,10 @@ export function ShareListingPdf({
           {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
           {copied ? "Link copiado" : "Copiar link"}
         </button>
-        <a href={whatsappPdfUrl} target="_blank" rel="noopener noreferrer" className={`${baseButton} ${solid}`}>
+        {pdfUrl && <a href={whatsappPdfUrl} target="_blank" rel="noopener noreferrer" className={`${baseButton} ${solid}`}>
           <MessageCircle className="h-4 w-4" />
           WhatsApp PDF
-        </a>
+        </a>}
         <a href={whatsappPageUrl} target="_blank" rel="noopener noreferrer" className={`${baseButton} ${outline}`}>
           <MessageCircle className="h-4 w-4" />
           WhatsApp link
@@ -82,10 +82,10 @@ export function ShareListingPdf({
           <Mail className="h-4 w-4" />
           Mail
         </button>
-        <a href={pdfUrl} target="_blank" rel="noopener noreferrer" className={`${baseButton} ${outline}`}>
+        {pdfUrl && <a href={pdfUrl} target="_blank" rel="noopener noreferrer" className={`${baseButton} ${outline}`}>
           <FileText className="h-4 w-4" />
           Ver PDF
-        </a>
+        </a>}
       </div>
       {copied && <p role="status" className="text-xs">Link listo para enviar al cliente.</p>}
       {copyError && <p role="alert" className="text-xs text-red-600">{copyError}</p>}

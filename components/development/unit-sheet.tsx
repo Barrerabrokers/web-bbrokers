@@ -14,7 +14,7 @@ interface Props {
   unit: Omit<Unit, "id" | "developmentId" | "features">; developmentName: string; developmentLocation?: string; canSeePrices: boolean;
   features: string[]; imageIndex: number; onImageChange: (index: number) => void;
   comments: string; onCommentsChange: (value: string) => void;
-  pdfHref: string; whatsAppHref: string; mailHref: string; onClose: () => void;
+  pdfHref?: string; whatsAppHref: string; mailHref: string; onClose: () => void;
   typologyLabel?: string; showReferenceCaptions?: boolean; extraFacts?: string[][];
   consultationHref?: string; visitHref?: string; terraceLabel?: string;
 }
@@ -71,7 +71,7 @@ export function UnitSheet(p: Props) {
             <div className={styles.image}>
               {p.imageIndex === -1 && unit.videoUrl ? <ViewportVideo src={unit.videoUrl} controls playsInline preload="none" className="h-full w-full object-contain" />
                 : image && failedImage !== image.url ? <Image src={image.url} alt={`${unit.unitNumber} — ${image.type === "plano" ? "plano" : "imagen"}`} fill sizes="(max-width: 700px) 90vw, 60vw" className="object-contain" onError={() => setFailedImage(image.url)} />
-                : <p className={styles.empty}>Imagen no disponible. Podés consultar la ficha PDF.</p>}
+                : <p className={styles.empty}>Imagen no disponible.{p.pdfHref && " Podés consultar la ficha PDF."}</p>}
             </div>
             {p.showReferenceCaptions && <p className="p-3 text-sm">{image?.type === "render" ? "Propuesta / Render" : "Unidad real terminada / Foto real"}. Referencia de diseño y terminaciones; no representa necesariamente esta unidad ni el PH.</p>}
             <div className={styles.imageTabs} aria-label="Elegir imagen">
@@ -95,7 +95,7 @@ export function UnitSheet(p: Props) {
                 <p className={styles.status}>{unit.status === 'disponible' ? 'Disponible' : unit.status === 'reservada' ? 'Reservada' : 'Vendida'}</p>
               </>}
               {section === 'detalles' && <><p className={styles.description}>{unit.description || 'Consultá las condiciones con un agente comercial.'}</p>{p.features.length > 0 && <ul className={styles.features}>{p.features.map(f => <li key={f}>{f}</li>)}</ul>}</>}
-              {section === 'notas' && <><label htmlFor="unit-share-comments">Comentarios para el cliente</label><textarea id="unit-share-comments" value={p.comments} onChange={e => p.onCommentsChange(e.target.value)} maxLength={900} rows={4} placeholder="Agregá una observación a la ficha…"/><p className={styles.note}>Se incluyen en el mensaje y en el PDF compartido.</p></>}
+              {section === 'notas' && <><label htmlFor="unit-share-comments">Comentarios para el cliente</label><textarea id="unit-share-comments" value={p.comments} onChange={e => p.onCommentsChange(e.target.value)} maxLength={900} rows={4} placeholder="Agregá una observación a la ficha…"/><p className={styles.note}>{p.pdfHref ? "Se incluyen en el mensaje y en el PDF compartido." : "Se incluyen en el mensaje junto al enlace de la ficha."}</p></>}
             </div>
           </section>
         </div>
@@ -104,7 +104,7 @@ export function UnitSheet(p: Props) {
           {p.visitHref && <a href={p.visitHref} target="_blank" rel="noopener noreferrer">Coordinar visita</a>}
           <a href={p.whatsAppHref} target="_blank" rel="noopener noreferrer" className={styles.whatsapp}><MessageCircle size={18}/><span>WhatsApp</span></a>
           <a href={p.mailHref}><Mail size={18}/><span>Email</span></a>
-          <a href={p.pdfHref} target="_blank" rel="noopener noreferrer"><FileText size={18}/><span>Ficha PDF</span></a>
+          {p.pdfHref && <a href={p.pdfHref} target="_blank" rel="noopener noreferrer"><FileText size={18}/><span>Ficha PDF</span></a>}
         </footer>
       </div>
     </dialog>, document.body

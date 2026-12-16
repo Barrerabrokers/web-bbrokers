@@ -5,13 +5,11 @@ import type { Property } from "@/types";
 import { resaleFacts } from "@/lib/resale-facts";
 import { UnitSheet } from "@/components/development/unit-sheet";
 
-export function ResaleSheet({ property, pdfUrl }: { property: Property; pdfUrl: string }) {
+export function ResaleSheet({ property, pageUrl }: { property: Property; pageUrl: string }) {
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(0);
   const [comments, setComments] = useState("");
-  const pdf = new URL(pdfUrl);
-  if (comments.trim()) pdf.searchParams.set("comments", comments.trim());
-  const message = encodeURIComponent([property.title, comments.trim(), pdf.href].filter(Boolean).join("\n\n"));
+  const message = encodeURIComponent([property.title, comments.trim(), pageUrl].filter(Boolean).join("\n\n"));
 
   return <>
     <button type="button" className="btn-outline w-full" aria-haspopup="dialog"
@@ -27,7 +25,7 @@ export function ResaleSheet({ property, pdfUrl }: { property: Property; pdfUrl: 
       developmentName={property.category === "pozo" ? "Propiedad en pozo" : "Propiedad usada"} typologyLabel={property.location || property.address}
       developmentLocation={property.address} features={property.features} canSeePrices
       imageIndex={index} onImageChange={setIndex} comments={comments} onCommentsChange={setComments}
-      pdfHref={pdf.href} whatsAppHref={`https://wa.me/?text=${message}`}
+      whatsAppHref={`https://wa.me/?text=${message}`}
       mailHref={`mailto:?subject=${encodeURIComponent(property.title)}&body=${message}`}
       onClose={() => setOpen(false)}
     />}

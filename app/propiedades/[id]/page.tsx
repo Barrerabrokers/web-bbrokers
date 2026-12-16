@@ -132,12 +132,7 @@ export default async function PropertyDetailPage({
     `/propiedades/${property.id}`,
     property.visibility === "agents" ? shareToken : undefined
   );
-  const sharedPdfPath = withShareParam(
-    `/api/properties/${property.id}/ficha`,
-    property.visibility === "agents" ? shareToken : undefined
-  );
   const pageUrl = absoluteUrl(withListingPreviewParam(sharedPath, property.images[0]));
-  const pdfUrl = absoluteUrl(sharedPdfPath);
   const coverVideo = property.videoIsPrimary ? property.videoUrls?.[0] : undefined;
   const galleryVideoUrls = coverVideo
     ? (property.videoUrls || []).filter((url) => url !== coverVideo)
@@ -273,10 +268,7 @@ export default async function PropertyDetailPage({
                   <a href="#consulta" className="btn-primary w-full">
                     Consultar
                   </a>
-                  {(property.category === "usados" || property.category === "pozo") && <ResaleSheet property={property} pdfUrl={pdfUrl} />}
-                  <a href={pdfUrl} target="_blank" rel="noreferrer" className="btn-outline w-full">
-                    Abrir PDF
-                  </a>
+                  {(property.category === "usados" || property.category === "pozo") && <ResaleSheet property={property} pageUrl={pageUrl} />}
                 </div>
               </aside>
             </div>
@@ -467,7 +459,6 @@ export default async function PropertyDetailPage({
                 <div className="mb-6 rounded-lg border border-ink/12 bg-cream-50 p-4">
                   <ShareListingPdf
                     title={property.title}
-                    pdfUrl={pdfUrl}
                     pageUrl={pageUrl}
                     coverUrl={absoluteUrl(withListingPreviewParam(withShareParam(
                       `/api/properties/${property.id}/portada`,

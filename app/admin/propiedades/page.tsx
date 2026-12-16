@@ -118,8 +118,8 @@ export default async function PropertiesAdminPage() {
 
               {(property.category === "usados" || property.category === "pozo") && (
                 <div className="mb-3">
-                  <ResaleSheet property={property} pdfUrl={absoluteUrl(withShareParam(
-                    `/api/properties/${property.id}/ficha`,
+                  <ResaleSheet property={property} pageUrl={absoluteUrl(withShareParam(
+                    `/propiedades/${property.id}`,
                     property.visibility === "agents" ? createShareToken("property", property.id) : undefined
                   ))} />
                 </div>
