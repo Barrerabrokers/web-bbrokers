@@ -404,8 +404,8 @@ export function SettingsForm({ initial }: { initial: FullSiteSettings }) {
 
         <div className="space-y-4 mt-2">
           <Field label="Email de contacto" type="email" value={data.email} onChange={update("email")} placeholder="info@empresa.com" required />
-          <Field label="Teléfono (formato visible)" value={data.phone} onChange={update("phone")} placeholder="+54 11 1234-5678" hint="Así se muestra al usuario." required />
-          <Field label="WhatsApp (solo números, con código de país)" value={data.whatsapp} onChange={update("whatsapp")} placeholder="541112345678" hint="Sin '+', sin espacios, sin guiones." required />
+          <Field label="Teléfono (formato visible)" value={data.phone} onChange={update("phone")} placeholder="(+54) 9 11 6406 9668" hint="Así se muestra al usuario." required />
+          <Field label="WhatsApp (solo números, con código de país)" value={data.whatsapp} onChange={update("whatsapp")} placeholder="5491164069668" hint="Sin '+', sin espacios, sin guiones." required />
           <TextareaField label="Mensaje predefinido de WhatsApp" value={data.whatsappMessage} onChange={update("whatsappMessage")} placeholder="Hola! Me interesa…" rows={3} hint="Se pre-completa cuando el cliente toca el botón flotante." />
         </div>
       </fieldset>
@@ -417,8 +417,8 @@ export function SettingsForm({ initial }: { initial: FullSiteSettings }) {
           Dirección
         </legend>
         <div className="space-y-4 mt-2">
-          <Field label="Calle y número" value={data.addressStreet} onChange={update("addressStreet")} placeholder="Av. Principal 123" />
-          <Field label="Ciudad / País" value={data.addressCity} onChange={update("addressCity")} placeholder="Buenos Aires, Argentina" />
+          <Field label="Calle y número" value={data.addressStreet} onChange={update("addressStreet")} placeholder="Av. Santa Fe y Libertad" />
+          <Field label="Ciudad / País" value={data.addressCity} onChange={update("addressCity")} placeholder="Ciudad de Buenos Aires, Argentina" />
         </div>
       </fieldset>
 

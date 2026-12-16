@@ -11,7 +11,6 @@ import { SocialLinks } from "@/components/social-links";
 export function ContactSection() {
   const settings = useSiteSettings();
   const telLink = `tel:+${settings.whatsapp.replace(/[^\d]/g, "")}`;
-  const city = settings.addressCity.split(",")[0].trim();
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -149,7 +148,7 @@ export function ContactSection() {
                     setFormData({ ...formData, phone: e.target.value })
                   }
                   className={inputClassName}
-                  placeholder="+54 11 1234-5678"
+                  placeholder="(+54) 9 11 6406 9668"
                 />
               </div>
 
@@ -243,9 +242,9 @@ export function ContactSection() {
                 Direccion
               </p>
               <p className="text-sm leading-relaxed text-[#151415]">
-                {settings.addressStreet}
+                {settings.addressStreet},{" "}
                 <br />
-                {city}
+                {settings.addressCity}
               </p>
             </div>
             <div>

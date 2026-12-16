@@ -32,7 +32,7 @@ test('coexistence completes with waba_id only and resolves the official number',
  assert.equal(response.status, 200); assert.equal(saved.length, 1); assert.equal(saved[0].phoneNumberId, '123');
 });
 test('rejects another number without subscribing or replacing credentials', async () => {
- const { api, saved, requests } = setup([{ id: '123', display_phone_number: '+54 9 11 1234-5678' }]);
+ const { api, saved, requests } = setup([{ id: '123', display_phone_number: '+54 9 11 6406 9669' }]);
  const response = await api.POST({ json: async () => ({ code: 'authorization', wabaId: '456' }) });
  assert.equal(response.status, 400); assert.equal(saved.length, 0); assert.equal(requests.some(x => x.includes('subscribed_apps')), false);
 });

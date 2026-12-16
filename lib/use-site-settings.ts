@@ -21,10 +21,10 @@ export const DEFAULT_CLIENT_SETTINGS: ClientSiteSettings = {
   faviconUrl:      "/icon.svg",
   heroVideos:      ["/Buenos-Aires1.mp4", "/Buenos-Aires2.mp4", "/Buenos-Aires3.mp4"],
   email:           "info@barrerabrokers.com",
-  phone:           "+54 11 1234-5678",
-  whatsapp:        "541112345678",
-  addressStreet:   "Av. Principal 123",
-  addressCity:     "Buenos Aires, Argentina",
+  phone:           "(+54) 9 11 6406 9668",
+  whatsapp:        "5491164069668",
+  addressStreet:   "Av. Santa Fe y Libertad",
+  addressCity:     "Ciudad de Buenos Aires, Argentina",
   whatsappMessage: "Hola! Me interesa conocer más sobre los desarrollos de Barrera Brokers.",
 };
 

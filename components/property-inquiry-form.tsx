@@ -96,7 +96,7 @@ export function PropertyInquiryForm({
           value={form.phone}
           onChange={(event) => setForm({ ...form, phone: event.target.value })}
           className="form-input"
-          placeholder="+54 11 1234-5678"
+          placeholder="(+54) 9 11 6406 9668"
         />
       </div>
 

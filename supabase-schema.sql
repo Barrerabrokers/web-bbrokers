@@ -170,7 +170,7 @@ VALUES (
   'Admin Barrera',
   'admin@barrerabrokers.com',
   '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy',
-  '+54 11 1234-5678',
+  '(+54) 9 11 6406 9668',
   'admin',
   true
 )
@@ -198,10 +198,10 @@ CREATE TABLE IF NOT EXISTS site_settings (
   id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
   company_name VARCHAR(255) NOT NULL DEFAULT 'Barrera Brokers',
   email VARCHAR(255) NOT NULL DEFAULT 'info@barrerabrokers.com',
-  phone VARCHAR(50) NOT NULL DEFAULT '+54 11 1234-5678',
-  whatsapp VARCHAR(50) NOT NULL DEFAULT '541112345678',
-  address_street VARCHAR(255) NOT NULL DEFAULT 'Av. Principal 123',
-  address_city VARCHAR(255) NOT NULL DEFAULT 'Buenos Aires, Argentina',
+  phone VARCHAR(50) NOT NULL DEFAULT '(+54) 9 11 6406 9668',
+  whatsapp VARCHAR(50) NOT NULL DEFAULT '5491164069668',
+  address_street VARCHAR(255) NOT NULL DEFAULT 'Av. Santa Fe y Libertad',
+  address_city VARCHAR(255) NOT NULL DEFAULT 'Ciudad de Buenos Aires, Argentina',
   whatsapp_message TEXT NOT NULL DEFAULT 'Hola! Me interesa conocer más sobre los desarrollos de Barrera Brokers.',
   hero_videos TEXT[] DEFAULT '{}',
   updated_at TIMESTAMPTZ DEFAULT NOW()

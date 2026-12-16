@@ -86,7 +86,7 @@ export async function Footer() {
                 {s.phone}
               </a>
               <p className="text-sm text-ivory/40 leading-relaxed">
-                {s.addressStreet}
+                {s.addressStreet},{" "}
                 <br />
                 {s.addressCity}
               </p>

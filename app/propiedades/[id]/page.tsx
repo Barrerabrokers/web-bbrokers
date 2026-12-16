@@ -484,11 +484,11 @@ export default async function PropertyDetailPage({
 
                 <div className="mt-6 pt-5 border-t border-ink/15 space-y-3">
                   <a
-                    href="tel:+541112345678"
+                    href="tel:+5491164069668"
                     className="flex items-center gap-3 text-sm text-ink/85 hover:text-ink"
                   >
                     <Phone className="h-4 w-4 text-ink/60" />
-                    +54 11 1234-5678
+                    (+54) 9 11 6406 9668
                   </a>
                   <a
                     href="mailto:info@barrerabrokers.com"

@@ -4258,7 +4258,7 @@ function InlinePhoneEditor({
               onChange({ ...value, phone: event.target.value })
             }
             className="h-10 w-full rounded-md border border-ink/14 bg-white px-3 text-sm font-medium text-ink outline-none focus:border-[#006b6b] focus:ring-2 focus:ring-[#006b6b]/15"
-            placeholder="11 1234-5678"
+            placeholder="(+54) 9 11 6406 9668"
             autoFocus
           />
         </label>

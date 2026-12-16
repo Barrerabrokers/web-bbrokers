@@ -168,7 +168,7 @@ export default function RegisterPage() {
                   setFormData({ ...formData, phone: e.target.value })
                 }
                 className="form-input pl-7"
-                placeholder="+54 11 1234-5678"
+                placeholder="(+54) 9 11 6406 9668"
               />
             </div>
           </div>
