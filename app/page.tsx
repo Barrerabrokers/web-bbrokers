@@ -1,6 +1,18 @@
+import { Pozo } from "@/components/home/pozo";
 import { serializeJsonLd } from "@/lib/seo-structured-data";
 import { localizePublicMetadata } from "@/lib/i18n/metadata";
-import { InversionHome } from "@/components/inversion/home";
+import { AlphaFeaturedSection } from "@/components/home/alpha-featured-section";
+import { HeroSection } from "@/components/home/hero-section";
+import { DevelopmentsSection } from "@/components/home/developments-section";
+import { FinishedDevelopmentsSection } from "@/components/home/finished-developments-section";
+import { CityMapSection } from "@/components/home/city-map-section";
+import { PressSection } from "@/components/home/press-section";
+import { InvestmentModelSection } from "@/components/home/investment-model-section";
+import { RentalsSection } from "@/components/home/rentals-section";
+import { StatsSection } from "@/components/home/stats-section";
+import { PropertiesSection } from "@/components/home/properties-section";
+import { AboutSection } from "@/components/home/about-section";
+import { ContactSection } from "@/components/home/contact-section";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import type { Metadata } from "next";
@@ -18,7 +30,7 @@ export const revalidate = 300;
 const spanishMetadata: Metadata = {
   title: "Barrera Brokers | Desarrollos e inversiones en Buenos Aires",
   description:
-    "Invertí en real estate en Buenos Aires con Barrera Brokers: desarrollos en pozo, departamentos para invertir, financiación en cuotas y oportunidades en Recoleta, Palermo, Belgrano, Núñez y Puerto Madero.",
+    "Invertí en real estate en Buenos Aires con Barrera Brokers: desarrollos en pozo, departamentos para invertir, financiación en cuotas y oportunidades en Recoleta, Palermo, Belgrano, Nuñez y Puerto Madero.",
   keywords: [
     ...SEO_KEYWORDS,
     "inversiones real estate Argentina",
@@ -69,7 +81,7 @@ export default async function HomePage() {
       { "@type": "Place", name: "Recoleta" },
       { "@type": "Place", name: "Palermo" },
       { "@type": "Place", name: "Belgrano" },
-      { "@type": "Place", name: "Núñez" },
+      { "@type": "Place", name: "Nuñez" },
       { "@type": "Place", name: "Puerto Madero" },
     ],
     knowsAbout: [
@@ -123,9 +135,43 @@ export default async function HomePage() {
           __html: serializeJsonLd(homeSchema),
         }}
       />
-      <Header investment />
-      <InversionHome settings={siteSettings} />
-      <Footer investment />
+      <Header />
+      <main>
+        <HeroSection videos={siteSettings.heroVideos} />
+        <AlphaFeaturedSection />
+        
+        {/* Desarrollos - Main investment projects */}
+        <DevelopmentsSection />
+
+        {/* Desarrollos Terminados - Track record */}
+        <FinishedDevelopmentsSection />
+
+        {/* Mapa - Interactive city investment map */}
+        <CityMapSection />
+
+        {/* Prensa - Media mentions */}
+        <PressSection />
+        
+        {/* Modelo de Inversión - How it works */}
+        <InvestmentModelSection />
+        <Pozo />
+        
+        {/* Rentals - Available rentals */}
+        <RentalsSection />
+        
+        {/* Estadísticas - Key numbers */}
+        <StatsSection settings={siteSettings} />
+
+        {/* Propiedades - Available properties */}
+        <PropertiesSection />
+        
+        {/* About - Company info */}
+        <AboutSection />
+        
+        {/* Contacto - Contact form */}
+        <ContactSection />
+      </main>
+      <Footer />
     </div>
   );
 }
