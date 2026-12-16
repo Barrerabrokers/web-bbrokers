@@ -24,7 +24,7 @@ export function ResaleSheet({ property, pdfUrl }: { property: Property; pdfUrl: 
         bedrooms: property.bedrooms ?? 0, bathrooms: property.bathrooms ?? 0,
       }}
       resaleFacts={resaleFacts(property)}
-      developmentName="Propiedad usada" typologyLabel={property.location || property.address}
+      developmentName={property.category === "pozo" ? "Propiedad en pozo" : "Propiedad usada"} typologyLabel={property.location || property.address}
       developmentLocation={property.address} features={property.features} canSeePrices
       imageIndex={index} onImageChange={setIndex} comments={comments} onCommentsChange={setComments}
       pdfHref={pdf.href} whatsAppHref={`https://wa.me/?text=${message}`}

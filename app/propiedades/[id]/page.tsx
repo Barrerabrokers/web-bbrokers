@@ -273,7 +273,7 @@ export default async function PropertyDetailPage({
                   <a href="#consulta" className="btn-primary w-full">
                     Consultar
                   </a>
-                  {property.category === "usados" && <ResaleSheet property={property} pdfUrl={pdfUrl} />}
+                  {(property.category === "usados" || property.category === "pozo") && <ResaleSheet property={property} pdfUrl={pdfUrl} />}
                   <a href={pdfUrl} target="_blank" rel="noreferrer" className="btn-outline w-full">
                     Abrir PDF
                   </a>

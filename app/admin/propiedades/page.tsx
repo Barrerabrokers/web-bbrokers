@@ -116,7 +116,7 @@ export default async function PropertiesAdminPage() {
                 />
               </div>
 
-              {property.category === "usados" && (
+              {(property.category === "usados" || property.category === "pozo") && (
                 <div className="mb-3">
                   <ResaleSheet property={property} pdfUrl={absoluteUrl(withShareParam(
                     `/api/properties/${property.id}/ficha`,

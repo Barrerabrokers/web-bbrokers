@@ -34,7 +34,7 @@ export async function GET(
       property.visibility === "agents" ? shareToken || undefined : undefined
     )
   );
-  const resale = property.category === "usados";
+  const resale = (property.category === "usados" || property.category === "pozo");
   const comments = resale && new URL(request.url).searchParams.get("comments")?.trim().slice(0, 900);
   const pdfImages = await loadPdfImages(property.images, 4);
   const pdf = createTextPdf({
