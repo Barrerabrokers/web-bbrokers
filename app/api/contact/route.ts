@@ -11,10 +11,18 @@ const contactSchema = z.object({
   propertyId: z.string().optional(),
 });
 
+const callSchema = contactSchema.pick({name:true}).extend({
+  source: z.literal("inversion"),
+  phone: z.string().trim().regex(/^[+()0-9 .-]+$/).refine(v=>/^\d{8,15}$/.test(v.replace(/\D/g,""))),
+  goal: z.enum(["Reventa","Renta","Necesito orientación"]),
+  capital: z.string().trim().min(1).max(80)
+}).transform(v=>({name:v.name,phone:v.phone,email:"",propertyId:undefined,
+  message:["Solicitud de llamada por inversión en pozo", "Objetivo: "+v.goal,"Capital disponible: "+v.capital].join("\n")}));
+
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const validatedData = contactSchema.parse(body);
+    const validatedData = body?.source==="inversion" ? callSchema.parse(body) : contactSchema.parse(body);
 
     const contact = await createContact({
       name: validatedData.name,

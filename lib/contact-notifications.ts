@@ -48,7 +48,7 @@ export async function sendContactNotification(input: ContactNotificationInput) {
     "Nueva consulta recibida desde barrerabrokers.com",
     "",
     `Nombre: ${input.name}`,
-    `Email: ${input.email}`,
+    input.email ? `Email: ${input.email}` : null,
     `Telefono: ${input.phone || "No informado"}`,
     input.propertyId ? `Referencia: ${input.propertyId}` : null,
     "",
@@ -61,7 +61,7 @@ export async function sendContactNotification(input: ContactNotificationInput) {
   const payload: ResendPayload = {
     from,
     to: [to],
-    reply_to: input.email,
+    reply_to: input.email || undefined,
     subject,
     text,
   };

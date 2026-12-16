@@ -5,7 +5,7 @@ import { getSiteSettings } from "@/lib/db";
 import { SocialLinks } from "@/components/social-links";
 import Image from "next/image";
 
-export async function Footer() {
+export async function Footer({investment=false}:{investment?:boolean}={}) {
   const [s, developments] = await Promise.all([getSiteSettings(), getPublicDevelopmentLinks()]);
 
   // Derivar tel: link sólo con dígitos
@@ -51,7 +51,7 @@ export async function Footer() {
           <div>
             <h3 className="label-tracking text-ivory/40 mb-4">Navegación</h3>
             <ul className="space-y-2.5">
-              {PUBLIC_NAVIGATION.map((item) => (
+              {(investment ? PUBLIC_NAVIGATION.map(item=>item.href==="/contacto"?{...item,href:"#contacto"}:item) : PUBLIC_NAVIGATION).map((item) => (
                 <li key={item.href}>
                   <a
                     href={item.href}
@@ -66,7 +66,7 @@ export async function Footer() {
 
           <div>
             <h3 className="label-tracking text-ivory/70 mb-4">Desarrollos</h3>
-            <ul className="space-y-2.5">{developments.map(development => <li key={development.href}><Link href={development.href} className="text-sm text-ivory/75 hover:text-ivory transition-colors duration-300">{development.name}</Link></li>)}</ul>
+            <ul className="space-y-2.5">{(investment ? developments.slice(0,3) : developments).map(development => <li key={development.href}><Link href={development.href} className="text-sm text-ivory/75 hover:text-ivory transition-colors duration-300">{development.name}</Link></li>)}</ul>
           </div>
 
           {/* Contact */}

@@ -91,12 +91,12 @@ export function ContactSection() {
                 Contacto
               </p>
               <h2 className="max-w-5xl font-display text-[44px] font-light leading-[0.96] tracking-[-0.025em] text-[#151415] md:text-[80px] lg:text-[100px]">
-                Hablemos de tu proximo{" "}
+                Hablemos de tu próximo{" "}
                 <span className="italic">proyecto.</span>
               </h2>
               <p className="mt-8 max-w-2xl text-base leading-relaxed text-[#151415]/78 md:text-lg">
                 Sea cual sea tu objetivo, dejanos tus datos y te
-                contactamos a la brevedad. Tambien podes escribirnos por
+                contactamos a la brevedad. También podés escribirnos por
                 email o llamarnos directo.
               </p>
             </div>

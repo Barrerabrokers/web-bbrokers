@@ -9,7 +9,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useSiteSettings } from "@/lib/use-site-settings";
 import { SocialLinks } from "@/components/social-links";
 
-export function Header() {
+export function Header({investment=false}:{investment?:boolean}={}) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const settings = useSiteSettings();
@@ -20,7 +20,7 @@ export function Header() {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  const navItems = PUBLIC_NAVIGATION;
+  const navItems = investment ? PUBLIC_NAVIGATION.map(item=>item.href==="/contacto"?{...item,href:"#contacto"}:item) : PUBLIC_NAVIGATION;
 
   // Render del wordmark: primera palabra normal, resto en italic
   const [firstWord, ...rest] = settings.companyName.split(" ");
@@ -35,7 +35,7 @@ export function Header() {
           scrolled ? "py-2.5 md:py-3" : "py-4 md:py-5"
         }`}
         style={{
-          background: scrolled
+          background: investment ? "#10293f" : scrolled
             ? "rgba(7,7,7,0.86)"
             : "linear-gradient(180deg, rgba(7,7,7,0.6) 0%, rgba(7,7,7,0.22) 56%, transparent 100%)",
           backdropFilter: scrolled ? "blur(28px)" : "none",
@@ -64,7 +64,7 @@ export function Header() {
                   </>
                 )}
               </span>
-              <span className="mt-1 whitespace-nowrap text-[8px] uppercase tracking-[0.16em] md:text-[9px] md:tracking-[0.22em]" style={{ color: "rgba(248,245,239,0.45)" }}>
+              <span className="mt-1 hidden sm:block whitespace-nowrap text-[8px] uppercase tracking-[0.16em] md:text-[9px] md:tracking-[0.22em]" style={{ color: "rgba(248,245,239,0.45)" }}>
                 {city} · Est. 2000
               </span>
             </span>
@@ -72,7 +72,7 @@ export function Header() {
 
           {/* Center nav — desktop */}
           <nav
-            className="hidden min-w-0 flex-1 items-center justify-center gap-4 lg:flex xl:gap-5 2xl:gap-7"
+            className="hidden min-w-0 flex-1 items-center justify-center gap-4 xl:flex xl:gap-5 2xl:gap-7"
             style={{
               color: "rgba(255,255,255,0.72)",
             }}
@@ -122,7 +122,7 @@ export function Header() {
                 border: "1px solid rgba(255,255,255,0.2)",
               }}
             >
-              Agendar consulta
+              {investment ? "Agendar llamada" : "Agendar consulta"}
               <span
                 className="absolute right-3 top-1/2 h-1.5 w-1.5 -translate-y-1/2 rounded-full"
                 style={{ background: "#0a0a0b" }}
@@ -210,7 +210,7 @@ export function Header() {
                 onClick={() => setIsMenuOpen(false)}
                 className="btn-primary"
               >
-                Agendar consulta
+                {investment ? "Agendar llamada" : "Agendar consulta"}
               </Link>
             </div>
           </motion.div>

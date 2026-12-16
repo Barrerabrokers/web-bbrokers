@@ -175,8 +175,8 @@ export function HeroSection({ videos = [] }: HeroSectionProps) {
           <div className="grid border-t border-white/14 pt-5 text-white/70 sm:grid-cols-3">
             {[
               ["01", "Desarrollos premium en pozo"],
-              ["02", "Compra y reventa estrategica"],
-              ["03", "Rentals y administracion Airbnb"],
+              ["02", "Compra y reventa estratégica"],
+              ["03", "Rentals y administración Airbnb"],
             ].map(([number, label]) => (
               <div key={number} className="flex items-center gap-4 py-3">
                 <span className="font-display text-2xl text-[#d8c4af]">

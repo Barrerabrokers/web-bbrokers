@@ -129,8 +129,8 @@ export async function AboutSection() {
                 Equipo
               </p>
               <h2 className="font-display font-light text-[36px] md:text-[64px] lg:text-[80px] tracking-[-0.025em] leading-[1.02] text-ink">
-                Las personas <span className="italic">detras</span> de
-                cada operacion.
+                Las personas <span className="italic">detrás</span> de
+                cada operación.
               </h2>
             </div>
           </div>

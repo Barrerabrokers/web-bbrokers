@@ -17,7 +17,7 @@ export function WhatsAppButton() {
 
   // Evita mostrar el acceso comercial a agentes o administradores autenticados.
   // Durante la validación tampoco se renderiza, para impedir un destello al cargar.
-  if (pathname.startsWith("/admin") || status !== "unauthenticated") return null;
+  if (pathname === "/" || pathname.startsWith("/admin") || status !== "unauthenticated") return null;
 
   // Sanitiza por si vino con formato (igual el server lo limpia, pero defensivo)
   const phone = whatsapp.replace(/[^\d]/g, "");

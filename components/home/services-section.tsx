@@ -14,7 +14,7 @@ const services = [
     no: "02",
     title: "Alquiler",
     description:
-      "Renta temporaria y permanente. Gestionamos la administracion, contratos, cobranza y mantenimiento para propietarios e inquilinos.",
+      "Renta temporaria y permanente. Gestionamos la administración, contratos, cobranza y mantenimiento para propietarios e inquilinos.",
   },
   {
     no: "03",
