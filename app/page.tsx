@@ -1,7 +1,6 @@
 import { Pozo } from "@/components/home/pozo";
 import { serializeJsonLd } from "@/lib/seo-structured-data";
 import { localizePublicMetadata } from "@/lib/i18n/metadata";
-import { AlphaFeaturedSection } from "@/components/home/alpha-featured-section";
 import { HeroSection } from "@/components/home/hero-section";
 import { DevelopmentsSection } from "@/components/home/developments-section";
 import { FinishedDevelopmentsSection } from "@/components/home/finished-developments-section";
@@ -138,7 +137,7 @@ export default async function HomePage() {
       <Header />
       <main>
         <HeroSection videos={siteSettings.heroVideos} />
-        <AlphaFeaturedSection />
+        <Pozo />
         
         {/* Desarrollos - Main investment projects */}
         <DevelopmentsSection />
@@ -154,7 +153,6 @@ export default async function HomePage() {
         
         {/* Modelo de Inversión - How it works */}
         <InvestmentModelSection />
-        <Pozo />
         
         {/* Rentals - Available rentals */}
         <RentalsSection />
