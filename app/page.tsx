@@ -1,3 +1,4 @@
+import { readInvestment } from "@/lib/site-config/read-investment";
 import { Pozo } from "@/components/home/pozo";
 import { serializeJsonLd } from "@/lib/seo-structured-data";
 import { localizePublicMetadata } from "@/lib/i18n/metadata";
@@ -6,7 +7,7 @@ import { DevelopmentsSection } from "@/components/home/developments-section";
 import { FinishedDevelopmentsSection } from "@/components/home/finished-developments-section";
 import { CityMapSection } from "@/components/home/city-map-section";
 import { PressSection } from "@/components/home/press-section";
-import { InvestmentModelSection } from "@/components/home/investment-model-section";
+import { InvestmentSection } from "@/components/home/investment-model-section";
 import { RentalsSection } from "@/components/home/rentals-section";
 import { StatsSection } from "@/components/home/stats-section";
 import { PropertiesSection } from "@/components/home/properties-section";
@@ -54,7 +55,7 @@ const spanishMetadata: Metadata = {
 export async function generateMetadata(): Promise<Metadata> { return localizePublicMetadata(spanishMetadata); }
 
 export default async function HomePage() {
-  const siteSettings = await getFullSiteSettings();
+  const [siteSettings, investment] = await Promise.all([getFullSiteSettings(), readInvestment()]);
   const organizationSchema = {
     "@context": "https://schema.org",
     "@type": "RealEstateAgent",
@@ -152,7 +153,7 @@ export default async function HomePage() {
         <PressSection />
         
         {/* Modelo de Inversión - How it works */}
-        <InvestmentModelSection />
+        <InvestmentSection config={investment} />
         
         {/* Rentals - Available rentals */}
         <RentalsSection />

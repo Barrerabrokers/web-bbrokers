@@ -1,201 +1,498 @@
-import { ViewportVideo } from "@/components/viewport-video";
-import Link from "next/link";
-import Image from "next/image";
+"use client";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  Wallet,
-  TrendingUp,
-  Home,
-  Building2,
+  ArrowUpRight,
   ArrowRight,
-  CheckCircle2,
+  Check,
+  Play,
+  Pause,
+  RotateCcw,
 } from "lucide-react";
-import { getFullSiteSettings } from "@/lib/db";
+import Image from "next/image";
+import type { InvestmentConfig } from "@/lib/site-config/investment";
+import s from "./investment.module.css";
 
-/**
- * Investment Model Section — server component que lee site_settings.
- * Si una palabra del título coincide con la lista TARGET_WORDS,
- * se renderiza en cursiva (estilo editorial).
- */
+const nf = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 });
+const fmt = (n: number) => nf.format(n);
+const reduced = () =>
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const href = (url: string) =>
+  url.startsWith("wa.me/")
+    ? "https://" + url
+    : /^(https:\/\/|#|\/(?!\/))/i.test(url)
+      ? url
+      : "#contacto";
 
-// Palabras clave que se renderizan en cursiva si aparecen en el título
-const ITALIC_WORDS = ["inversión", "inversion", "invertir"];
-
-function renderWithItalics(text: string) {
-  // Match case-insensitive de las palabras clave; preserva resto literal
-  const pattern = new RegExp(`(${ITALIC_WORDS.join("|")})`, "gi");
-  const parts = text.split(pattern);
-  return parts.map((part, i) =>
-    ITALIC_WORDS.includes(part.toLowerCase()) ? (
-      <span key={i} className="italic">{part}</span>
-    ) : (
-      <span key={i}>{part}</span>
-    )
+function Reveal({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = ref.current!;
+    if (reduced() || !window.IntersectionObserver) return;
+    node.classList.add(s.pending);
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        node.classList.remove(s.pending);
+        node.classList.add(s.enter);
+        io.disconnect();
+      },
+      { threshold: 0.08 },
+    );
+    io.observe(node);
+    return () => io.disconnect();
+  }, []);
+  return (
+    <div ref={ref} className={className}>
+      {children}
+    </div>
   );
 }
 
-const STEP_ICONS = [Wallet, Building2, TrendingUp, Home];
-
-export async function InvestmentModelSection() {
-  const s = await getFullSiteSettings();
-
-  const steps = [
-    { no: "01", icon: STEP_ICONS[0], title: s.investmentStep1Title, description: s.investmentStep1Description, highlight: s.investmentStep1Highlight, value: s.investmentStep1Value },
-    { no: "02", icon: STEP_ICONS[1], title: s.investmentStep2Title, description: s.investmentStep2Description, highlight: s.investmentStep2Highlight, value: s.investmentStep2Value },
-    { no: "03", icon: STEP_ICONS[2], title: s.investmentStep3Title, description: s.investmentStep3Description, highlight: s.investmentStep3Highlight, value: s.investmentStep3Value },
-    { no: "04", icon: STEP_ICONS[3], title: s.investmentStep4Title, description: s.investmentStep4Description, highlight: s.investmentStep4Highlight, value: s.investmentStep4Value },
-  ];
-
-  const benefits = [
-    s.investmentBenefit1, s.investmentBenefit2, s.investmentBenefit3,
-    s.investmentBenefit4, s.investmentBenefit5, s.investmentBenefit6,
-  ].filter(Boolean);
-
+function Counter({ value }: { value: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [fraction, set] = useState(1);
+  useEffect(() => {
+    if (reduced() || !window.IntersectionObserver) return;
+    let frame = 0;
+    const node = ref.current!;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      const start = performance.now() + Number(node.dataset.delay || 0);
+      const tick = (now: number) => {
+        const f = Math.min(1, Math.max(0, (now - start) / 900));
+        set(f);
+        if (f < 1) frame = requestAnimationFrame(tick);
+      };
+      frame = requestAnimationFrame(tick);
+    });
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [value]);
   return (
-    <section
-      id="modelo"
-      className="relative section-pad bg-bone text-ink overflow-hidden"
-    >
-      {/* Background accents */}
-      <div className="absolute inset-0 bg-grain opacity-40 pointer-events-none" />
-      <div
-        aria-hidden="true"
-        className="absolute top-0 right-0 w-[50vw] h-[50vw] max-w-[700px] pointer-events-none"
-        style={{
-          background:
-            "radial-gradient(ellipse at top right, rgba(21,20,21,0.15) 0%, transparent 60%)",
-        }}
-      />
+    <span ref={ref} aria-label={value}>
+      {fraction === 1
+        ? value
+        : value.replace(/\d+/g, (n) =>
+            String(Math.round(Number(n) * fraction)),
+          )}
+    </span>
+  );
+}
 
-      <div className="container-custom relative z-10">
-        {/* Section header */}
-        <div className="grid grid-cols-12 gap-6 mb-16 md:mb-24">
-          <div className="col-span-12 md:col-span-1">
-            <p className="font-display italic font-light text-xl md:text-2xl text-ink/40">
-              02
-            </p>
-          </div>
+function Amount({ value }: { value: number }) {
+  const [shown, set] = useState(value);
+  const previous = useRef(value);
+  useEffect(() => {
+    const from = previous.current;
+    if (reduced() || from === value) {
+      previous.current = value;
+      set(value);
+      return;
+    }
+    const start = performance.now();
+    let frame = 0;
+    const tick = (now: number) => {
+      const t = Math.min(1, Math.max(0, (now - start) / 300));
+      previous.current =
+        t === 1 ? value : from + (value - from) * (1 - (1 - t) ** 3);
+      set(previous.current);
+      if (t < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [value]);
+  return <>{fmt(shown)}</>;
+}
 
-          <div className="col-span-12 md:col-span-7 md:col-start-3">
-            <p className="text-[11px] uppercase tracking-widest text-accent-700 mb-4">
-              {s.investmentEyebrow}
-            </p>
-            <h2 className="font-display font-light text-[36px] md:text-[56px] lg:text-[72px] tracking-[-0.025em] leading-[1.02] text-ink">
-              {renderWithItalics(s.investmentTitle)}
-            </h2>
-          </div>
-
-          <div className="col-span-12 md:col-span-3 md:col-start-10 flex items-end">
-            <p className="text-ink/65 text-base leading-relaxed">
-              {s.investmentDescription}
-            </p>
-          </div>
+function Player({ c, growth }: { c: InvestmentConfig; growth: number }) {
+  const [running, run] = useState(false),
+    [progress, set] = useState(0);
+  const photo = useRef<HTMLDivElement>(null);
+  const position = useRef(0);
+  function seek(n: number) {
+    position.current = n;
+    set(n);
+  }
+  useEffect(() => {
+    if (!running) return;
+    let frame = 0;
+    const start = performance.now() - position.current * 6000;
+    const tick = (now: number) => {
+      const t = Math.max(0, Math.min(1, (now - start) / 6000));
+      seek(t);
+      if (t === 1) run(false);
+      else frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [running]);
+  useEffect(() => {
+    if (reduced()) return;
+    const node = photo.current!;
+    let frame = 0;
+    function move() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const rect = node.getBoundingClientRect();
+        const t = Math.min(
+          1,
+          Math.max(0, (innerHeight - rect.top) / (innerHeight + rect.height)),
+        );
+        node.style.setProperty("--zoom", String(1 + 0.07 * t));
+      });
+    }
+    move();
+    window.addEventListener("scroll", move, { passive: true, capture: true });
+    return () => {
+      window.removeEventListener("scroll", move, true);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+  const t = c.showPlayer ? progress : 1;
+  const value = (p: number) => c.reference * (1 + (growth / 100) * p ** 1.15);
+  const point = (p: number) => [p * 400, 111 - (105 * p ** 1.15 * growth) / 50];
+  const path =
+    "M" +
+    Array.from({ length: 61 }, (_, i) => point((i * t) / 60).join(",")).join(
+      " L",
+    );
+  const [x, y] = point(t),
+    paid = (c.reference * c.deposit) / 100;
+  const range = (base: number) =>
+    c.min === c.max
+      ? fmt(base + (c.reference * c.min) / 100)
+      : fmt(base + (c.reference * c.min) / 100) +
+        " a " +
+        fmt(base + (c.reference * c.max) / 100);
+  return (
+    <div className={s.pair}>
+      <div className={s.photo} ref={photo}>
+        {c.building && (
+          <Image
+            fill
+            unoptimized
+            src={c.building}
+            alt={c.buildingAlt}
+            sizes="(max-width:760px) 100vw, 45vw"
+          />
+        )}
+        <div className={s.floating}>
+          Valor estimado<strong>{fmt(Math.round(value(t)))}</strong>
         </div>
-
-        {/* Steps */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-20">
-          {steps.map((step, idx) => {
-            const Icon = step.icon;
-            return (
-              <div
-                key={step.no}
-                className="group relative p-6 md:p-8 border border-ink/15 rounded-lg hover:border-accent/50 transition-all duration-700"
+      </div>
+      <div className={s.player}>
+        <h3>{c.exampleTitle}</h3>
+        <p>{c.exampleText}</p>
+        {c.showPlayer && (
+          <>
+            <div className={s.row}>
+              <b>
+                Mes {Math.floor(t * c.months + 1e-9)} de {c.months}
+              </b>
+              <span>{Math.floor(t * 100)}% de obra</span>
+            </div>
+            <svg
+              viewBox="-5 -5 410 124"
+              role="img"
+              aria-label={"Valor estimado " + fmt(value(t))}
+            >
+              {[6, 41, 76, 111].map((h) => (
+                <path
+                  key={h}
+                  d={"M0 " + h + "h400"}
+                  stroke="#cebfaa"
+                  strokeDasharray="3 4"
+                />
+              ))}
+              <path d={path + " L" + x + " 111 H0 Z"} fill="#b28a5433" />
+              <path d={path} stroke="#936337" fill="none" strokeWidth="3" />
+              <circle cx={x} cy={y} r="5" fill="#201e19" />
+            </svg>
+            <div className={s.controls}>
+              <button
+                type="button"
+                aria-label={running ? "Pausar" : "Reproducir"}
+                onClick={() => {
+                  if (t === 1) seek(0);
+                  run(!running);
+                }}
               >
-                {/* Step number */}
-                <div className="flex items-center justify-between mb-6">
-                  <span className="font-display italic font-light text-xl text-accent-700">
-                    {step.no}
-                  </span>
-                  <Icon className="h-6 w-6 text-ink/40 group-hover:text-accent-700 transition-colors duration-500" />
-                </div>
-
-                {/* Value highlight */}
-                <div className="mb-4">
-                  <p className="text-[10px] uppercase tracking-widest text-ink/50 mb-1">
-                    {step.highlight}
-                  </p>
-                  <div className="font-display font-light text-4xl md:text-5xl text-ink tracking-tight">
-                    {step.value}
-                  </div>
-                </div>
-
-                {/* Content */}
-                <h3 className="font-display font-light text-xl text-ink mb-3 tracking-tight group-hover:italic transition-all duration-500">
-                  {step.title}
-                </h3>
-                <p className="text-sm text-ink/65 leading-relaxed">
-                  {step.description}
-                </p>
-
-                {/* Arrow connector */}
-                {idx < steps.length - 1 && (
-                  <div className="hidden lg:flex absolute -right-3 top-1/2 -translate-y-1/2 z-10">
-                    <ArrowRight className="h-5 w-5 text-accent-700" />
-                  </div>
-                )}
-              </div>
-            );
-          })}
+                {running ? <Pause /> : <Play />}
+              </button>
+              <input
+                aria-label="Mes de obra"
+                type="range"
+                min={0}
+                max={c.months}
+                step={1}
+                value={Math.floor(t * c.months + 1e-9)}
+                onChange={(e) => {
+                  run(false);
+                  seek(+e.target.value / c.months);
+                }}
+              />
+              <button
+                type="button"
+                aria-label="Reiniciar"
+                onClick={() => {
+                  run(false);
+                  seek(0);
+                }}
+              >
+                <RotateCcw />
+              </button>
+            </div>
+          </>
+        )}
+        <div className={s.row}>
+          <span>
+            Valor en pozo <b>{fmt(c.reference)}</b>
+          </span>
+          <span>
+            Valor final <b>{fmt(value(1))}</b>
+          </span>
         </div>
+        <div className={s.bar}>
+          <i style={{ width: 100 / (1 + growth / 100) + "%" }} />
+          <i
+            style={{ width: ((value(t) - c.reference) / value(1)) * 100 + "%" }}
+          />
+        </div>
+        <ol className={s.milestones}>
+          {["Anticipo", c.months + " cuotas durante la obra", "Entrega"].map(
+            (title, i) => (
+              <li key={i} data-lit={i === 0 || (i === 1 && t > 0) || t === 1}>
+                {title}
+                <b>
+                  {[fmt(paid), fmt(c.reference - paid), range(c.reference)][i]}
+                </b>
+              </li>
+            ),
+          )}
+        </ol>
+        <p>
+          Capitalización estimada {c.min}%{c.min !== c.max && ` a ${c.max}%`}
+        </p>
+        <p>
+          Ganancia bruta estimada <b>{range(0)}</b>
+        </p>
+      </div>
+    </div>
+  );
+}
 
-        {/* Benefits + CTA */}
-        <div className="grid grid-cols-12 gap-6 pt-16 border-t border-ink/15">
-          <div className="col-span-12 lg:col-span-6">
-            <h3 className="font-display font-light text-2xl md:text-3xl text-ink mb-8 tracking-tight">
-              {renderWithItalics(s.investmentBenefitsTitle)}
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {benefits.map((benefit, idx) => (
-                <div key={idx} className="flex items-center gap-3">
-                  <CheckCircle2 className="h-5 w-5 text-accent-700 flex-shrink-0" />
-                  <span className="text-ink/75">{benefit}</span>
+function Scenario({ c }: { c: InvestmentConfig }) {
+  const [v, change] = useState({
+    amount: c.amount,
+    initial: c.initial,
+    growth: c.growth,
+    term: c.term,
+  });
+  const gain = (v.amount * v.growth) / 100;
+  const [interactive, simulate] = useState(false);
+  const example =
+    interactive && c.showCalc
+      ? {
+          ...c,
+          reference: v.amount,
+          deposit: v.initial,
+          months: v.term,
+          min: v.growth,
+          max: v.growth,
+        }
+      : c;
+  const inputs = [
+    ["amount", "Valor de referencia", 50000, 300000, 5000],
+    ["initial", "Anticipo", 20, 50, 1],
+    ["growth", "Capitalización estimada", 20, 50, 1],
+    ["term", "Plazo", 12, 36, 1],
+  ] as const;
+  return (
+    <>
+      <Player c={example} growth={c.showCalc ? v.growth : c.growth} />
+      {c.showCalc && (
+        <div className={s.calc}>
+          <div>
+            <h3>{c.calcTitle}</h3>
+            <p>{c.calcText}</p>
+            {inputs.map(([key, label, min, max, step]) => (
+              <label key={key}>
+                <span className={s.row}>
+                  {label}
+                  <b>
+                    {fmt(v[key])}
+                    {key === "term" ? " cuotas" : key === "amount" ? "" : "%"}
+                  </b>
+                </span>
+                <input
+                  type="range"
+                  aria-label={label}
+                  min={min}
+                  max={max}
+                  step={step}
+                  value={v[key]}
+                  onChange={(e) => {
+                    simulate(true);
+                    change({ ...v, [key]: +e.target.value });
+                  }}
+                />
+              </label>
+            ))}
+          </div>
+          <div className={s.results}>
+            <dl aria-live="polite">
+              <dt>Cuota mensual</dt>
+              <dd>
+                <Amount value={(v.amount * (100 - v.initial)) / 100 / v.term} />
+              </dd>
+              <dt>Valor final estimado</dt>
+              <dd>
+                <Amount value={v.amount + gain} />
+              </dd>
+              <dt>Ganancia proporcional bruta</dt>
+              <dd>
+                <ArrowUpRight />
+                <Amount value={gain} />
+              </dd>
+            </dl>
+            <div className={s.bars}>
+              {[v.amount, v.amount + gain].map((n, i) => (
+                <div key={i}>
+                  <i style={{ height: (100 * n) / 450000 + "%" }} />
+                  {i ? "Valor final" : "Valor en pozo"}
                 </div>
               ))}
             </div>
-          </div>
-
-          <div className="col-span-12 lg:col-span-5 lg:col-start-8">
-            <div className="bg-ink text-bone p-8 md:p-10 rounded-lg">
-              <p className="text-[11px] uppercase tracking-widest text-accent mb-4">
-                {s.investmentCtaEyebrow}
-              </p>
-              <h4 className="font-display font-light text-2xl md:text-3xl text-bone mb-4 tracking-tight">
-                {s.investmentCtaTitle}
-              </h4>
-              <p className="text-bone/70 text-sm mb-6 leading-relaxed">
-                {s.investmentCtaDescription}
-              </p>
-              <Link href="#contacto" className="btn-primary w-full justify-center">
-                Agendar consulta
-              </Link>
-            </div>
+            <a href={href(c.href)}>
+              Quiero este escenario <ArrowUpRight />
+            </a>
           </div>
         </div>
+      )}
+    </>
+  );
+}
 
-        {/* ── Imagen al final — sin recortar ── */}
-        {(s.investmentVideo || s.investmentImage) && (
-          <div className="mt-16 md:mt-24 flex justify-center">
-            {s.investmentVideo ? (
-              <ViewportVideo
-                src={s.investmentVideo}
-                muted
-                playsInline
-                autoPlay
-                loop
-                className="h-auto max-h-[85vh] w-auto max-w-full rounded-lg object-contain"
-              />
-            ) : (
-              <Image
-                src={s.investmentImage}
-                alt={s.investmentTitle}
-                width={1920}
-                height={1080}
-                className="w-auto max-w-full h-auto rounded-lg"
-                sizes="(max-width: 1024px) 100vw, 1024px"
-                style={{ maxHeight: "85vh" }}
-              />
-            )}
+export function InvestmentSection({
+  config: c,
+  preview = false,
+}: {
+  config: InvestmentConfig;
+  preview?: boolean;
+}) {
+  const [rent, setRent] = useState(false);
+  const paid = (c.reference * c.deposit) / 100;
+  const sale = (minus: number) =>
+    [c.min, c.max]
+      .map((rate) => fmt(c.reference * (1 + rate / 100) - minus))
+      .join(" a ");
+  return (
+    <section
+      id={preview ? undefined : "modelo"}
+      className={s.root}
+      onClick={
+        preview
+          ? (e) => {
+              if ((e.target as Element).closest("a")) e.preventDefault();
+            }
+          : undefined
+      }
+    >
+      <div className={s.wrap}>
+        <header>
+          <small>{c.eyebrow}</small>
+          <h2>{c.title}</h2>
+          <p>{c.intro}</p>
+        </header>
+        <Reveal className={s.steps}>
+          {c.steps.map((step, i) => (
+            <article key={i} style={{ animationDelay: i * 200 + "ms" }}>
+              <small>{step.label}</small>
+              <Counter value={step.value} />
+              <h4>{step.title}</h4>
+              <p>{step.text}</p>
+            </article>
+          ))}
+        </Reveal>
+        <div className={s.checks}>
+          {c.showList && (
+            <ul>
+              {c.checklist.map((text, i) => (
+                <li key={i}>
+                  <Check size={17} />
+                  {text}
+                </li>
+              ))}
+            </ul>
+          )}
+          <a href={href(c.href)}>
+            {c.cta} <ArrowUpRight />
+          </a>
+        </div>
+        <Scenario
+          key={[c.amount, c.initial, c.growth, c.term, c.months].join("-")}
+          c={c}
+        />
+        {c.showCycle && (
+          <div className={s.cycle}>
+            <h3>{c.cycleTitle}</h3>
+            <Reveal className={s.flow}>
+              {[
+                "Venta estimada",
+                "2 anticipos de " + fmt(paid),
+                "Resto para las cuotas",
+              ].map((label, i) => (
+                <div key={i}>
+                  <small>{label}</small>
+                  <strong>{[sale(0), fmt(2 * paid), sale(2 * paid)][i]}</strong>
+                  {i < 2 && <ArrowRight />}
+                </div>
+              ))}
+            </Reveal>
+            <p>{c.cycleText}</p>
+            <div className={s.choice}>
+              {["Reventa", "Renta"].map((label, i) => (
+                <button
+                  type="button"
+                  key={label}
+                  aria-pressed={rent === !!i}
+                  onClick={() => setRent(!!i)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <p aria-live="polite">{rent ? c.rent : c.resale}</p>
           </div>
         )}
+        <div className={s.end}>
+          {c.roof && (
+            <Image
+              fill
+              unoptimized
+              src={c.roof}
+              sizes="100vw"
+              alt={c.roofAlt}
+            />
+          )}
+          <h3>{c.endTitle}</h3>
+          <p>{c.endText}</p>
+          <a href={href(c.endHref)}>
+            {c.endButton}
+            <ArrowUpRight />
+          </a>
+        </div>
+        <p className={s.note}>{c.disclaimer}</p>
       </div>
     </section>
   );

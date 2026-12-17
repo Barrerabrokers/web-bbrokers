@@ -1,0 +1,101 @@
+.editor {
+  color: #25211a;
+  font-size: 14px;
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(300px, 32%) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.preview {
+  position: sticky;
+  top: 95px;
+  max-height: calc(100dvh - 112px);
+  overflow: auto;
+  border: 1px solid #cdbfae;
+}
+.editor fieldset {
+  min-width: 0;
+}
+.editor details {
+  background: white;
+  border: 1px solid #ded4c4;
+  padding: 16px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+}
+.editor summary {
+  font-size: 17px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.editor label,
+.editor h3 {
+  display: block;
+  margin: 16px 0 8px;
+}
+.editor input:not([type="checkbox"]),
+.editor textarea {
+  display: block;
+  width: 100%;
+  border: 1px solid #cbbda8;
+  border-radius: 5px;
+  padding: 10px;
+  margin-top: 6px;
+  font-size: 16px;
+}
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0;
+}
+.tools span {
+  color: #834719;
+}
+.editor :is(fieldset, .tools) button {
+  background: #f6f1e8;
+  padding: 10px;
+  margin: 5px 4px 5px 0;
+  border: 1px solid #cbbda8;
+  border-radius: 8px;
+}
+.editor .tools button:first-child,
+.toast {
+  background: #211f19;
+  color: white;
+  padding: 14px 18px;
+}
+.editor button:disabled {
+  opacity: 0.5;
+}
+.toast {
+  position: fixed;
+  right: 20px;
+  bottom: 30px;
+  max-width: min(90vw, 460px);
+  z-index: 100;
+  border-radius: 10px;
+}
+.drop {
+  border: 1px dashed #906b48;
+  padding: 12px;
+  cursor: pointer;
+}
+.drop img {
+  width: 100%;
+  height: 165px;
+  object-fit: contain;
+  margin-bottom: 10px;
+}
+@media (max-width: 960px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .preview {
+    position: static;
+    max-height: none;
+  }
+}

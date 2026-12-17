@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -32,6 +33,7 @@ export default async function AdminSettingsPage() {
         </p>
       </header>
 
+      <Link href="/admin/settings/inversion" className="btn-outline mb-8">Sección Inversión (Home)</Link>
       <SettingsForm initial={settings} />
     </div>
   );
