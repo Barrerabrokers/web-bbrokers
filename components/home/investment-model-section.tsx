@@ -118,24 +118,34 @@ function Player({ c, growth }: { c: InvestmentConfig; growth: number }) {
   const [running, run] = useState(false),
     [progress, set] = useState(0);
   const photo = useRef<HTMLDivElement>(null);
-  const position = useRef(0);
+  const [dragging, setDragging] = useState(false);
+  const elapsed = useRef(0);
+  const duration = 6000;
+  const cycle = duration + 700; // Keep the delivery figures readable before looping.
   function seek(n: number) {
-    position.current = n;
+    elapsed.current = n * duration;
     set(n);
   }
   useEffect(() => {
-    if (!running) return;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => run(c.showPlayer && !motion.matches);
+    sync();
+    motion.addEventListener("change", sync);
+    return () => motion.removeEventListener("change", sync);
+  }, [c.showPlayer]);
+  useEffect(() => {
+    if (!running || dragging || !c.showPlayer) return;
     let frame = 0;
-    const start = performance.now() - position.current * 6000;
+    let last = performance.now();
     const tick = (now: number) => {
-      const t = Math.max(0, Math.min(1, (now - start) / 6000));
-      seek(t);
-      if (t === 1) run(false);
-      else frame = requestAnimationFrame(tick);
+      elapsed.current = (elapsed.current + Math.max(0, now - last)) % cycle;
+      last = now;
+      set(Math.min(1, elapsed.current / duration));
+      frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [running]);
+  }, [running, dragging, c.showPlayer, cycle]);
   useEffect(() => {
     if (reduced()) return;
     const node = photo.current!;
@@ -223,7 +233,7 @@ function Player({ c, growth }: { c: InvestmentConfig; growth: number }) {
                 type="button"
                 aria-label={running ? "Pausar" : "Reproducir"}
                 onClick={() => {
-                  if (t === 1) seek(0);
+                  if (!running && t === 1) seek(0);
                   run(!running);
                 }}
               >
@@ -236,18 +246,17 @@ function Player({ c, growth }: { c: InvestmentConfig; growth: number }) {
                 max={c.months}
                 step={1}
                 value={Math.floor(t * c.months + 1e-9)}
-                onChange={(e) => {
-                  run(false);
-                  seek(+e.target.value / c.months);
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  setDragging(true);
                 }}
+                onLostPointerCapture={() => setDragging(false)}
+                onChange={(e) => seek(+e.target.value / c.months)}
               />
               <button
                 type="button"
                 aria-label="Reiniciar"
-                onClick={() => {
-                  run(false);
-                  seek(0);
-                }}
+                onClick={() => seek(0)}
               >
                 <RotateCcw />
               </button>
