@@ -409,6 +409,10 @@ export function InvestmentSection({
       }
     >
       <div className={s.wrap}>
+        <Scenario
+          key={[c.amount, c.initial, c.growth, c.term, c.months].join("-")}
+          c={c}
+        />
         <header>
           <small>{c.eyebrow}</small>
           <h2>{c.title}</h2>
@@ -439,10 +443,6 @@ export function InvestmentSection({
             {c.cta} <ArrowUpRight />
           </a>
         </div>
-        <Scenario
-          key={[c.amount, c.initial, c.growth, c.term, c.months].join("-")}
-          c={c}
-        />
         {c.showCycle && (
           <div className={s.cycle}>
             <h3>{c.cycleTitle}</h3>

@@ -11,10 +11,11 @@
 .wrap {
   max-width: 1440px;
   margin: auto;
-  padding: clamp(48px, 7cqw, 112px) 5cqw 36px;
+  padding: clamp(20px, 3cqw, 48px) 5cqw 36px;
 }
 .root header {
   max-width: 900px;
+  margin-top: clamp(48px, 7cqw, 112px);
 }
 .root small {
   font-size: 11px;
@@ -162,10 +163,6 @@
   grid-template-columns: 1fr 1fr;
   gap: 5cqw;
   align-items: stretch;
-}
-.pair {
-  border-top: 1px solid var(--line);
-  padding-top: 54px;
 }
 .photo,
 .end {
