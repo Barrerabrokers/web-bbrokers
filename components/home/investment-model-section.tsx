@@ -170,7 +170,7 @@ function Player({ c, growth }: { c: InvestmentConfig; growth: number }) {
   }, []);
   const t = c.showPlayer ? progress : 1;
   const value = (p: number) => c.reference * (1 + (growth / 100) * p ** 1.15);
-  const point = (p: number) => [p * 400, 111 - (105 * p ** 1.15 * growth) / 50];
+  const point = (p: number) => [p * 400, 111 - (105 * p ** 1.15 * growth) / Math.max(50, growth)];
   const path =
     "M" +
     Array.from({ length: 61 }, (_, i) => point((i * t) / 60).join(",")).join(
@@ -304,10 +304,10 @@ function Scenario({ c }: { c: InvestmentConfig }) {
   const [v, change] = useState({
     amount: c.amount,
     initial: c.initial,
-    growth: c.growth,
     term: c.term,
   });
-  const gain = (v.amount * v.growth) / 100;
+  const growth = (c.min + c.max) / 2;
+  const gain = (v.amount * growth) / 100;
   const [interactive, simulate] = useState(false);
   const example =
     interactive && c.showCalc
@@ -316,19 +316,18 @@ function Scenario({ c }: { c: InvestmentConfig }) {
           reference: v.amount,
           deposit: v.initial,
           months: v.term,
-          min: v.growth,
-          max: v.growth,
+          min: growth,
+          max: growth,
         }
       : c;
   const inputs = [
-    ["amount", "Valor de referencia", 50000, 300000, 5000],
-    ["initial", "Anticipo", 20, 50, 1],
-    ["growth", "Capitalización estimada", 20, 50, 1],
+    ["amount", "Valor de referencia", 100000, 500000, 5000],
+    ["initial", "Anticipo", 40, 50, 1],
     ["term", "Plazo", 12, 36, 1],
   ] as const;
   return (
     <>
-      <Player c={example} growth={c.showCalc ? v.growth : c.growth} />
+      <Player c={example} growth={growth} />
       {c.showCalc && (
         <div className={s.calc} id="invertir-desde-el-pozo" style={{ scrollMarginTop: 90 }}>
           <div>
@@ -340,7 +339,7 @@ function Scenario({ c }: { c: InvestmentConfig }) {
                   {label}
                   <b>
                     {fmt(v[key])}
-                    {key === "term" ? " cuotas" : key === "amount" ? "" : "%"}
+                    {key === "term" ? " meses" : key === "amount" ? "" : "%"}
                   </b>
                 </span>
                 <input
@@ -357,6 +356,11 @@ function Scenario({ c }: { c: InvestmentConfig }) {
                 />
               </label>
             ))}
+            <div className={s.row}>
+              <span>Capitalización estimada</span>
+              <output className="text-xl font-semibold">{fmt(growth)}%</output>
+            </div>
+            <p className="text-sm">Promedio del rango estimado de {fmt(c.min)}% a {fmt(c.max)}%.</p>
           </div>
           <div className={s.results}>
             <dl aria-live="polite">
@@ -377,7 +381,7 @@ function Scenario({ c }: { c: InvestmentConfig }) {
             <div className={s.bars}>
               {[v.amount, v.amount + gain].map((n, i) => (
                 <div key={i}>
-                  <i style={{ height: (100 * n) / 450000 + "%" }} />
+                  <i style={{ height: (100 * n) / (500000 * (1 + growth / 100)) + "%" }} />
                   {i ? "Valor final" : "Valor en pozo"}
                 </div>
               ))}
@@ -419,7 +423,7 @@ export function InvestmentSection({
     >
       <div className={s.wrap}>
         <Scenario
-          key={[c.amount, c.initial, c.growth, c.term, c.months].join("-")}
+          key={[c.amount, c.initial, c.term, c.months].join("-")}
           c={c}
         />
         <header>

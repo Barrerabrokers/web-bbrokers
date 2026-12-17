@@ -12,14 +12,14 @@ const cached = unstable_cache(
       .abortSignal(AbortSignal.timeout(4500))
       .maybeSingle();
     if (error) throw error;
-    return mergeConfig(data?.content);
+    return data?.content ?? null;
   },
   [investmentTag],
   { tags: [investmentTag], revalidate: 300 },
 );
 export async function readInvestment() {
   try {
-    return await cached();
+    return mergeConfig(await cached());
   } catch {
     console.warn("Configuración de inversión no disponible");
     return DEFAULT_INVESTMENT_CONFIG;

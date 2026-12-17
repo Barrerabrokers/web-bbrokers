@@ -30,10 +30,9 @@ const labels = {
   months: "Cuotas del ejemplo",
   calcTitle: "Título de la calculadora",
   calcText: "Texto de la calculadora",
-  amount: "Valor inicial (50.000 a 300.000, paso 5.000)",
-  initial: "Anticipo inicial (20 a 50%)",
-  growth: "Capitalización inicial (20 a 50%)",
-  term: "Plazo inicial (12 a 36 cuotas)",
+  amount: "Valor inicial (100.000 a 500.000, paso 5.000)",
+  initial: "Anticipo inicial (40 a 50%)",
+  term: "Plazo inicial (12 a 36 meses)",
   cycleTitle: "Título del ciclo",
   cycleText: "Explicación",
   resale: "Reventa",
@@ -334,13 +333,13 @@ export function Editor({ initial }: { initial: InvestmentConfig }) {
           </details>
           <details>
             <summary>Calculadora</summary>
+            <p>La capitalización estimada se calcula automáticamente como el promedio del mínimo y el máximo del ejemplo en pozo.</p>
             {fields(
               "showCalc",
               "calcTitle",
               "calcText",
               "amount",
               "initial",
-              "growth",
               "term",
             )}
           </details>
