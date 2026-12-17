@@ -1,5 +1,4 @@
 import { readInvestment } from "@/lib/site-config/read-investment";
-import { Pozo } from "@/components/home/pozo";
 import { serializeJsonLd } from "@/lib/seo-structured-data";
 import { localizePublicMetadata } from "@/lib/i18n/metadata";
 import { HeroSection } from "@/components/home/hero-section";
@@ -138,7 +137,7 @@ export default async function HomePage() {
       <Header />
       <main>
         <HeroSection videos={siteSettings.heroVideos} />
-        <Pozo />
+        <InvestmentSection config={investment} />
         
         {/* Desarrollos - Main investment projects */}
         <DevelopmentsSection />
@@ -151,9 +150,6 @@ export default async function HomePage() {
 
         {/* Prensa - Media mentions */}
         <PressSection />
-        
-        {/* Modelo de Inversión - How it works */}
-        <InvestmentSection config={investment} />
         
         {/* Rentals - Available rentals */}
         <RentalsSection />

@@ -175,7 +175,7 @@ function Player({ c, growth }: { c: InvestmentConfig; growth: number }) {
         " a " +
         fmt(base + (c.reference * c.max) / 100);
   return (
-    <div className={s.pair}>
+    <div className={s.pair} id={c.showCalc ? undefined : "invertir-desde-el-pozo"} style={{ scrollMarginTop: 90 }}>
       <div className={s.photo} ref={photo}>
         {c.building && (
           <Image
@@ -321,7 +321,7 @@ function Scenario({ c }: { c: InvestmentConfig }) {
     <>
       <Player c={example} growth={c.showCalc ? v.growth : c.growth} />
       {c.showCalc && (
-        <div className={s.calc}>
+        <div className={s.calc} id="invertir-desde-el-pozo" style={{ scrollMarginTop: 90 }}>
           <div>
             <h3>{c.calcTitle}</h3>
             <p>{c.calcText}</p>
