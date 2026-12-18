@@ -77,3 +77,10 @@ export function withListingPreviewParam(path: string, cover?: string) {
   const hash = hashIndex >= 0 ? path.slice(hashIndex) : "";
   return `${base}${base.includes("?") ? "&" : "?"}preview=${revision}${hash}`;
 }
+
+// Separate purpose from listing previews. Never sign prices with a local fallback.
+export function pricePass(kind: "unit" | "property", id: string, staff: boolean, received?: string) {
+  if (!(process.env.NEXTAUTH_SECRET || process.env.AUTH_SECRET || process.env.SUPABASE_JWT_SECRET)) return;
+  const token = sign(JSON.stringify(["listing-price-v1", kind, id]));
+  if (staff || token === received) return token;
+}

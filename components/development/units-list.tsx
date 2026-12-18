@@ -15,7 +15,7 @@ import {
 import { isAccessoryUnit, accessoryUnitLabel } from "@/lib/unit-kind";
 import { Unit } from "@/types";
 import { formatPrice } from "@/lib/utils";
-import { hasAgentOnlyPrices } from "@/lib/development-price-visibility";
+
 import { buildMailto } from "@/lib/mail-share";
 import { useSiteSettings } from "@/lib/use-site-settings";
 
@@ -25,6 +25,8 @@ interface Props {
   developmentName?: string;
   developmentLocation?: string;
   developmentSlug?: string;
+  passes?: Record<string, string>;
+  sharedValues?: Partial<Unit>;
   shareToken?: string;
   canSeePrices?: boolean;
 }
@@ -90,7 +92,7 @@ export function UnitsList({
   developmentName = "el desarrollo",
   developmentLocation,
   developmentSlug,
-  canSeePrices = true,
+  canSeePrices = false, passes = {}, sharedValues,
   shareToken,
 }: Props) {
   const isWeSurf = developmentSlug === "we-surf-recoleta";
@@ -132,7 +134,7 @@ export function UnitsList({
       : safeDevelopmentFeatures;
 
   const openUnit = useCallback((unit: Unit) => {
-    setActiveImageIndex(0);
+    setActiveImageIndex(!unit.images.length && unit.videoUrl ? -1 : 0);
     setShareComments("");
     setActiveUnit(unit);
   }, []);
@@ -179,6 +181,7 @@ export function UnitsList({
       const params = new URLSearchParams(window.location.search);
       if (params.has("unidad")) {
         params.delete("unidad");
+        params.delete("valores");
         const query = params.toString();
         window.history.replaceState(
           null,
@@ -189,64 +192,29 @@ export function UnitsList({
     }
   };
 
-  const getUnitPdfPath = (unit: Unit) => {
-    const comments = shareComments.trim();
-    const query = comments ? `?comments=${encodeURIComponent(comments)}` : "";
-    return withClientShareParam(`/api/units/${unit.id}/ficha${query}`, shareToken);
-  };
-
-  const getUnitPdfUrl = (unit: Unit) => {
-    const path = getUnitPdfPath(unit);
-    if (typeof window === "undefined") return path;
-    return `${window.location.origin}${path}`;
-  };
-
   const getUnitOnlineUrl = (unit: Unit) => {
     if (!developmentSlug || typeof window === "undefined") return null;
     const path = withClientShareParam(
       `/desarrollos/${developmentSlug}?unidad=${encodeURIComponent(unit.id)}`,
       shareToken
     );
-    return `${window.location.origin}${path}`;
+    const url = new URL(path, window.location.origin);
+    if (passes[unit.id]) url.searchParams.set("valores", passes[unit.id]);
+    return url.href;
   };
 
-  const getUnitShareText = (unit: Unit, pdfUrl?: string) => {
-    const comments = shareComments.trim();
-    const onlineUrl = getUnitOnlineUrl(unit);
-    const lines = [
-      `Ficha de unidad - ${developmentName}`,
-      `Unidad: ${unit.unitNumber}`,
-      `Tipología: ${isAccessoryUnit(unit) ? accessoryUnitLabel(unit) : isWeSurf ? unit.unitNumber === "11" ? "PH — Penthouse" : "Dos ambientes libres" : bedroomsLabel(unit.bedrooms)}`,
-      !isAccessoryUnit(unit) && unit.bathrooms > 0 ? `Baños: ${unit.bathrooms}` : null,
-      unit.area > 0 ? `Superficie cubierta: ${unit.area}m²` : null,
-      unit.totalArea ? `Superficie total: ${unit.totalArea}m²` : null,
-      unit.floor ? `Piso: ${unit.floor}` : null,
-      unit.orientation ? `Orientación: ${unit.orientation}` : null,
-      developmentLocation ? `Ubicación: ${developmentLocation}` : null,
-      unit.downPayment ? `Anticipo: ${formatPrice(unit.downPayment)}` : null,
-      unit.installmentCount && unit.installmentValue
-        ? `${unit.installmentCount} cuotas de ${formatPrice(unit.installmentValue)}`
-        : null,
-      !hasAgentOnlyPrices(developmentSlug) ? `Precio final: ${formatPrice(unit.price)}` : null,
-      comments ? `Comentarios: ${comments}` : null,
-      pdfUrl ? `Link ficha PDF: ${pdfUrl}` : null,
-      onlineUrl ? `Ver online: ${onlineUrl}` : null,
-    ];
-
-    return lines.filter(Boolean).join("\n");
-  };
+  const getUnitShareText = (unit: Unit) =>
+    [shareComments.trim(), getUnitOnlineUrl(unit)].filter(Boolean).join("\n\n");
 
   const getWhatsAppShareHref = (unit: Unit) => {
-    const pdfUrl = getUnitPdfUrl(unit);
-    return `https://wa.me/?text=${encodeURIComponent(getUnitShareText(unit, pdfUrl))}`;
+    return `https://wa.me/?text=${encodeURIComponent(getUnitShareText(unit))}`;
   };
 
   const getMailShareContent = (unit: Unit) => {
-    const pdfUrl = getUnitPdfUrl(unit);
     const subject = `Ficha unidad ${unit.unitNumber} - ${developmentName}`;
     return {
       subject,
-      body: getUnitShareText(unit, pdfUrl),
+      body: getUnitShareText(unit),
     };
   };
 
@@ -422,17 +390,17 @@ export function UnitsList({
 
       {isDorrego && <p className="mt-8 text-sm leading-relaxed text-bone/75">Las medidas expresadas son de carácter meramente orientativo y no constituyen parte de un documento legal. Las definitivas surgirán de los planos de subdivisión. Las imágenes empleadas en esta carpeta son de carácter ilustrativo. Las superficies de la lista prevalecen sobre las del plano. En pisos 8º y 9º, Terraza corresponde a Semicub. del brochure; se computa una sola vez.</p>}
       {activeUnit && (
-        <UnitSheet key={activeUnit.id} unit={activeUnit} developmentName={developmentName}
+        <UnitSheet key={activeUnit.id} unit={sharedValues?.id === activeUnit.id ? { ...activeUnit, ...sharedValues } : activeUnit} developmentName={developmentName}
           consultationHref={isDorrego || isWeSurf ? `https://wa.me/${inquiryNumber}?text=${encodeURIComponent(`Hola, quiero la cotización vigente de la unidad ${activeUnit.unitNumber} de ${developmentName}.`)}` : undefined}
           visitHref={isDorrego || isWeSurf ? `https://wa.me/${inquiryNumber}?text=${encodeURIComponent(`Hola, quiero coordinar una visita a la unidad ${activeUnit.unitNumber} de ${developmentName}.`)}` : undefined}
           terraceLabel={isDorrego ? Number.parseInt(activeUnit.floor || "0") >= 8 ? "Terraza / semicub." : "Semicubierta" : undefined}
           typologyLabel={isWeSurf ? activeUnit.unitNumber === "11" ? "PH — Penthouse" : "Dos ambientes libres" : undefined}
           showReferenceCaptions={isWeSurf}
           extraFacts={isWeSurf ? activeUnit.features.filter(f => /^(Amenities|Superficie propia):/.test(f)).map(f => f.split(": ")) : undefined}
-          developmentLocation={developmentLocation} canSeePrices={canSeePrices}
-          features={activeFeatures || []} imageIndex={activeImageIndex}
+          developmentLocation={developmentLocation} canSeePrices={canSeePrices || sharedValues?.id === activeUnit.id}
+          features={sharedValues?.id === activeUnit.id && sharedValues.features?.length ? sharedValues.features : activeFeatures || []} imageIndex={activeImageIndex}
           onImageChange={setActiveImageIndex} comments={shareComments} onCommentsChange={setShareComments}
-          pdfHref={getUnitPdfPath(activeUnit)} whatsAppHref={getWhatsAppShareHref(activeUnit)}
+          whatsAppHref={getWhatsAppShareHref(activeUnit)}
           mailHref={buildMailto(getMailShareContent(activeUnit).subject, getMailShareContent(activeUnit).body)} onClose={closeUnit} />
       )}
     </>

@@ -1,3 +1,4 @@
+import { canManageListings } from "@/lib/roles";
 import { canSeeDevelopmentPrices } from "@/lib/development-price-visibility";
 import { canReadListing } from "@/lib/listing-visibility-policy";
 import { NextResponse } from "next/server";
@@ -19,6 +20,7 @@ export async function GET(
 ) {
   const params = await pendingparams;
   const session = await getServerSession(authOptions);
+  if (!canManageListings(session?.user.role)) return new NextResponse(null, { status: 404 });
   const development = await getDevelopmentById(params.id);
   const shareToken = new URL(request.url).searchParams.get("share");
   const hasSharedAccess =

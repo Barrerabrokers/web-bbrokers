@@ -1,3 +1,4 @@
+import { canManageListings } from "@/lib/roles";
 import { resaleFacts } from "@/lib/resale-facts";
 import { canReadListing } from "@/lib/listing-visibility-policy";
 import { NextResponse } from "next/server";
@@ -24,7 +25,7 @@ export async function GET(
     property?.visibility === "agents" &&
     hasValidShareToken(shareToken, "property", params.id);
 
-  if (!property || !canReadListing(property.visibility, session?.user.role, Boolean(hasSharedAccess))) {
+  if (!canManageListings(session?.user.role) || !property || !canReadListing(property.visibility, session?.user.role, Boolean(hasSharedAccess))) {
     return NextResponse.json({ error: "Propiedad no encontrada" }, { status: 404 });
   }
 

@@ -1,15 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Property } from "@/types";
 import { resaleFacts } from "@/lib/resale-facts";
 import { UnitSheet } from "@/components/development/unit-sheet";
 
 export function ResaleSheet({ property, pageUrl }: { property: Property; pageUrl: string }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => { if (window.location.hash === "#ficha") setOpen(true); }, []);
   const [index, setIndex] = useState(0);
   const [comments, setComments] = useState("");
-  const message = encodeURIComponent([property.title, comments.trim(), pageUrl].filter(Boolean).join("\n\n"));
+  const message = encodeURIComponent([comments.trim(), pageUrl + "#ficha"].filter(Boolean).join("\n\n"));
 
   return <>
     <button type="button" className="btn-outline w-full" aria-haspopup="dialog"
@@ -23,7 +24,7 @@ export function ResaleSheet({ property, pageUrl }: { property: Property; pageUrl
       }}
       resaleFacts={resaleFacts(property)}
       developmentName={property.category === "pozo" ? "Propiedad en pozo" : "Propiedad usada"} typologyLabel={property.location || property.address}
-      developmentLocation={property.address} features={property.features} canSeePrices
+      developmentLocation={property.address} features={property.features} canSeePrices={property.price > 0}
       imageIndex={index} onImageChange={setIndex} comments={comments} onCommentsChange={setComments}
       whatsAppHref={`https://wa.me/?text=${message}`}
       mailHref={`mailto:?subject=${encodeURIComponent(property.title)}&body=${message}`}

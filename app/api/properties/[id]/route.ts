@@ -1,3 +1,4 @@
+import { publicProperty } from "@/lib/development-price-visibility";
 import { canReadListing } from "@/lib/listing-visibility-policy";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
@@ -21,7 +22,7 @@ export async function GET(
       );
     }
 
-    return NextResponse.json(property);
+    return NextResponse.json(canManageListings(session?.user.role) ? property : publicProperty(property), { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     return NextResponse.json(
       { error: "Error al obtener la propiedad" },

@@ -3,10 +3,12 @@ import type { DevelopmentDetailModel } from "@/lib/development-detail-view-model
 
 interface DevelopmentUnitsSectionProps {
   model: DevelopmentDetailModel;
+  passes: Record<string, string>;
+  sharedValues?: Partial<import("@/types").Unit>;
   shareToken?: string;
 }
 
-export function DevelopmentUnitsSection({ model, shareToken }: DevelopmentUnitsSectionProps) {
+export function DevelopmentUnitsSection({ model, shareToken, passes, sharedValues }: DevelopmentUnitsSectionProps) {
   const { development, units } = model;
   const listedUnits = ["alpha-place-libertador", "we-surf-recoleta"].includes(development.slug)
     ? units.filter((unit) => unit.status === "disponible")
@@ -29,7 +31,7 @@ export function DevelopmentUnitsSection({ model, shareToken }: DevelopmentUnitsS
         <div data-dev-reveal>
           <UnitsList
             units={listedUnits}
-            canSeePrices={development.slug === "we-surf-recoleta" ? false : model.canSeeFinalPrices ?? true}
+            canSeePrices={!!model.canSeeFinalPrices} passes={passes} sharedValues={sharedValues}
             developmentFeatures={development.features}
             developmentName={development.name}
             developmentLocation={`${development.address} · ${development.location}`}

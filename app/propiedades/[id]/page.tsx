@@ -1,3 +1,4 @@
+import { publicProperty } from "@/lib/development-price-visibility";
 import { ResaleSheet } from "@/components/resale-sheet";
 import { Suspense } from "react";
 import { MetaCatalogEvent } from "@/components/meta-website-tracking";
@@ -29,7 +30,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { ShareListingPdf } from "@/components/share-listing-pdf";
 import { PropertyInquiryForm } from "@/components/property-inquiry-form";
-import { createShareToken, hasValidShareToken, withShareParam, withListingPreviewParam } from "@/lib/share-token";
+import { pricePass, createShareToken, hasValidShareToken, withShareParam, withListingPreviewParam } from "@/lib/share-token";
 import { RestorePageScroll } from "@/components/restore-page-scroll";
 
 export const dynamic = "force-dynamic";
@@ -40,10 +41,11 @@ async function spanishMetadata({
   searchParams: pendingSearchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams?: Promise<{ share?: string }>;
+  searchParams?: Promise<{ share?: string; valores?: string }>;
 }): Promise<Metadata> {
   const params = await pendingparams;
-  const property = await getPropertyById(params.id);
+  const record = await getPropertyById(params.id);
+  const property = record && publicProperty(record);
   const session = await getServerSession(authOptions);
   const searchParams = await pendingSearchParams;
   const shared = property ? hasValidShareToken(searchParams?.share, "property", property.id) : false;
@@ -68,7 +70,7 @@ async function spanishMetadata({
   ), property.images[0]));
 
   return {
-    ...(property.visibility === "agents" ? { robots: { index: false, follow: false } } : {}),
+    ...(property.visibility === "agents" || searchParams?.valores ? { robots: { index: false, follow: false } } : {}),
     title: `${property.title} en ${property.location} | Comprar departamento`,
     description,
     keywords: [
@@ -107,12 +109,15 @@ export default async function PropertyDetailPage({
   searchParams: pendingsearchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams?: Promise<{ share?: string }>;
+  searchParams?: Promise<{ share?: string; valores?: string }>;
 }) {
   const params = await pendingparams;
   const searchParams = await pendingsearchParams;
   const session = await getServerSession(authOptions);
-  const property = await getPropertyById(params.id);
+  const original = await getPropertyById(params.id);
+  const staff = canManageListings(session?.user.role);
+  const pass = original && pricePass("property", original.id, staff, searchParams?.valores);
+  const property = original && !staff && !pass ? publicProperty(original) : original;
   const shareToken = property ? createShareToken("property", property.id) : undefined;
   const hasSharedAccess =
     property?.visibility === "agents" &&
@@ -132,7 +137,9 @@ export default async function PropertyDetailPage({
     `/propiedades/${property.id}`,
     property.visibility === "agents" ? shareToken : undefined
   );
-  const pageUrl = absoluteUrl(withListingPreviewParam(sharedPath, property.images[0]));
+  const online = new URL(absoluteUrl(withListingPreviewParam(sharedPath, property.images[0])));
+  if (pass) online.searchParams.set("valores", pass);
+  const pageUrl = online.href;
   const coverVideo = property.videoIsPrimary ? property.videoUrls?.[0] : undefined;
   const galleryVideoUrls = coverVideo
     ? (property.videoUrls || []).filter((url) => url !== coverVideo)
@@ -141,10 +148,8 @@ export default async function PropertyDetailPage({
     "@context": "https://schema.org",
     "@type": "Offer",
     name: property.title,
-    description: truncateDescription(property.description, 240),
-    url: pageUrl,
-    price: property.price,
-    priceCurrency: property.currency || "USD",
+    description: truncateDescription(publicProperty(property).description, 240),
+    url: absoluteUrl(sharedPath),
     availability:
       property.status === "disponible"
         ? "https://schema.org/InStock"
@@ -231,7 +236,7 @@ export default async function PropertyDetailPage({
                   Valor publicado
                 </p>
                 <p className="mt-2 font-display text-4xl font-light leading-none tracking-[-0.025em] text-ink md:text-5xl">
-                  {formatPrice(property.price)}
+                  {property.price ? formatPrice(property.price) : "Consultar"}
                 </p>
                 {property.expenses ? (
                   <p className="mt-2 text-xs text-ink/64">
@@ -341,7 +346,7 @@ export default async function PropertyDetailPage({
                   </div>
                   <div className="col-span-12 md:col-span-4 md:text-right">
                     <div className="font-display font-light text-4xl md:text-5xl text-ink leading-none">
-                      {formatPrice(property.price)}
+                      {property.price ? formatPrice(property.price) : "Consultar"}
                     </div>
                     {property.expenses ? (
                       <div className="text-xs text-ink/60 mt-2">

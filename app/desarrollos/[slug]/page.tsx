@@ -29,7 +29,7 @@ import { getDevelopmentBySlug } from "@/lib/developments-db";
 import { authOptions } from "@/lib/auth";
 import { absoluteUrl, SITE_NAME, truncateDescription } from "@/lib/seo";
 import { getDevelopmentVideo } from "@/lib/development-media";
-import { createShareToken, hasValidShareToken, withShareParam } from "@/lib/share-token";
+import { pricePass, createShareToken, hasValidShareToken, withShareParam } from "@/lib/share-token";
 import { buildDevelopmentDetailModel } from "@/lib/development-detail-view-model";
 
 export const dynamic = "force-dynamic";
@@ -40,7 +40,7 @@ async function spanishMetadata({
   searchParams: pendingSearchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams?: Promise<{ share?: string }>;
+  searchParams?: Promise<{ share?: string; unidad?: string; valores?: string }>;
 }): Promise<Metadata> {
   const params = await pendingparams;
   const development = await getDevelopmentBySlug(params.slug);
@@ -57,14 +57,14 @@ async function spanishMetadata({
   const primaryImage =
     development.images.find((image) => image.isPrimary)?.url ||
     development.images[0]?.url;
-  const description = development.slug === "we-surf-recoleta" ? "WeSurf Recoleta — Laprida y Av. Las Heras, Recoleta. 7 unidades disponibles desde USD 135.000*. 2 ambientes integrados + PH, concepto abierto, sistema hotelero, balcones amplios y vista 360°. Pedí cotización vigente." : development.slug === "dorrego-place" ? "Dorrego Place, Av. Dorrego 1511 Palermo Hollywood. Departamentos de 1 y 2 ambientes, terrazas 360°. 13 unidades disponibles. Consultá cotización vigente." : truncateDescription(
+  const description = development.slug === "we-surf-recoleta" ? "WeSurf Recoleta — Laprida y Av. Las Heras, Recoleta. 7 unidades disponibles. 2 ambientes integrados + PH, concepto abierto, sistema hotelero, balcones amplios y vista 360°. Pedí cotización vigente." : development.slug === "dorrego-place" ? "Dorrego Place, Av. Dorrego 1511 Palermo Hollywood. Departamentos de 1 y 2 ambientes, terrazas 360°. 13 unidades disponibles. Consultá cotización vigente." : truncateDescription(
     `${development.name}: departamentos en ${development.location}, Buenos Aires. ${development.address ? `Ubicación: ${development.address}. ` : ""}Consultá unidades, planos, avance de obra y financiación.`,
     160
   );
   const url = absoluteUrl(`/desarrollos/${development.slug}`);
 
   return {
-    ...(development.visibility === "agents" ? { robots: { index: false, follow: false } } : {}),
+    ...(development.visibility === "agents" || searchParams?.valores ? { robots: { index: false, follow: false } } : {}),
     title: `${development.name} en ${development.location} | Inversión inmobiliaria`,
     description,
     keywords: [
@@ -105,7 +105,7 @@ export default async function DevelopmentDetailPage({
   searchParams: pendingsearchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams?: Promise<{ share?: string }>;
+  searchParams?: Promise<{ share?: string; unidad?: string; valores?: string }>;
 }) {
   const params = await pendingparams;
   const searchParams = await pendingsearchParams;
@@ -163,6 +163,22 @@ export default async function DevelopmentDetailPage({
   }
 
   const canSeePrices = canManageListings(session?.user.role);
+  const passes: Record<string, string> = {};
+  const parentId = development.id;
+  const selected = searchParams?.unidad;
+  for (const unit of development.units ?? []) {
+    const key = alphaCatalog ? unit.unitNumber : unit.id;
+    const pass = pricePass("unit", JSON.stringify([parentId, unit.id]), canSeePrices,
+      key === selected ? searchParams?.valores : undefined);
+    if (pass) passes[key] = pass;
+  }
+  const sharedUnit = !canSeePrices && selected && passes[selected]
+    ? development.units?.find(unit => unit.id === selected) : undefined;
+  const sharedValues = sharedUnit && {
+    id: sharedUnit.id, price: sharedUnit.price, downPayment: sharedUnit.downPayment,
+    installmentCount: sharedUnit.installmentCount, installmentValue: sharedUnit.installmentValue,
+    expenses: sharedUnit.expenses, description: sharedUnit.description, features: sharedUnit.features,
+  };
   development = developmentForPriceViewer(development, session?.user.role);
 
   const coverVideo = getDevelopmentVideo(
@@ -181,12 +197,8 @@ export default async function DevelopmentDetailPage({
     `/desarrollos/${development.slug}`,
     development.visibility === "agents" ? shareToken : undefined
   );
-  const sharedPdfPath = withShareParam(
-    `/api/developments/${development.id}/ficha`,
-    development.visibility === "agents" ? shareToken : undefined
-  );
   const pageUrl = absoluteUrl(sharedPath);
-  const pdfUrl = absoluteUrl(sharedPdfPath);
+
   const schema = [
     developmentListingSchema(development, model.primaryImage, model.priceFrom),
     {
@@ -231,17 +243,17 @@ export default async function DevelopmentDetailPage({
         <main data-no-translate={development.visibility === "agents" ? "" : undefined}>
           <DevelopmentHero model={model} />
           <DevelopmentNavigation />
-          {alphaCatalog && <AlphaBelgranoBoard catalog={alphaCatalogForViewer(alphaCatalog, canSeePrices)} canSeePrices={canSeePrices} />}
+          {alphaCatalog && <AlphaBelgranoBoard catalog={alphaCatalogForViewer(alphaCatalog, canSeePrices, passes)} passes={passes} canSeePrices={canSeePrices} />}
           <DevelopmentOverview model={model} />
           <DevelopmentGallerySection model={model} />
           <DevelopmentLocationSection model={model} />
           <DevelopmentAmenitiesSection model={model} />
           <DevelopmentFinancingSection model={model} />
-          {!alphaCatalog && <DevelopmentUnitsSection
+          {!alphaCatalog && <DevelopmentUnitsSection passes={passes} sharedValues={sharedValues}
             model={model}
             shareToken={development.visibility === "agents" ? shareToken : undefined}
           />}
-          <DevelopmentContactSection model={model} pageUrl={pageUrl} pdfUrl={pdfUrl} />
+          <DevelopmentContactSection model={model} pageUrl={pageUrl} />
         </main>
       </DevelopmentMotion>
 

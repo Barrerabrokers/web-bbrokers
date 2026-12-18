@@ -1,3 +1,4 @@
+import { publicProperty } from "@/lib/development-price-visibility";
 import { getListingVisibilityFilter } from "@/lib/listing-access";
 import { getProperties } from "@/lib/db";
 import { formatPrice } from "@/lib/utils";
@@ -13,12 +14,12 @@ export async function PropertiesSection() {
   const items: ShowcaseItem[] = properties.slice(0, 8).map((p) => ({
     id: p.id,
     href: `/propiedades/${p.id}`,
-    title: p.title,
+    title: visibility === "public" ? publicProperty(p).title : p.title,
     location: p.location,
     image: p.images[0] || undefined,
     video: p.videoIsPrimary ? p.videoUrls?.[0] : undefined,
     statusLabel: p.category === "rentals" ? "Alquiler" : p.category === "desarrollo" ? "En desarrollo" : "En venta",
-    priceLabel: p.price ? formatPrice(p.price) : undefined,
+    priceLabel: visibility !== "public" && p.price ? formatPrice(p.price) : undefined,
     extraStats: [
       ...(p.area ? [{ label: "Superficie", value: `${p.area}m²` }] : []),
       ...(p.bedrooms ? [{ label: "Ambientes", value: `${p.bedrooms}` }] : []),

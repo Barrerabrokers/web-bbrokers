@@ -1,3 +1,4 @@
+import { publicProperty } from "@/lib/development-price-visibility";
 import { listingVisibilityForRole } from "@/lib/listing-visibility-policy";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
@@ -41,7 +42,7 @@ export async function GET(request: NextRequest) {
 
     const properties = await getProperties(filter);
 
-    return NextResponse.json(properties, { headers: { "Cache-Control": "private, no-store" } });
+    return NextResponse.json(canManageListings(session?.user.role) ? properties : properties.map(publicProperty), { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     return NextResponse.json(
       { error: "Error al obtener propiedades" },

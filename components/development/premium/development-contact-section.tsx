@@ -5,10 +5,10 @@ import type { DevelopmentDetailModel } from "@/lib/development-detail-view-model
 interface DevelopmentContactSectionProps {
   model: DevelopmentDetailModel;
   pageUrl: string;
-  pdfUrl: string;
+
 }
 
-export function DevelopmentContactSection({ model, pageUrl, pdfUrl }: DevelopmentContactSectionProps) {
+export function DevelopmentContactSection({ model, pageUrl }: DevelopmentContactSectionProps) {
   const { development } = model;
 
   return (
@@ -30,7 +30,6 @@ export function DevelopmentContactSection({ model, pageUrl, pdfUrl }: Developmen
           <div className="border border-[#070707]/12 bg-[#f8f5ef]/74 p-5">
             <ShareListingPdf
               title={development.name}
-              pdfUrl={pdfUrl}
               pageUrl={pageUrl}
               typeLabel="desarrollo"
             />

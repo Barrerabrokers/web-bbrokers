@@ -2,11 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Copy, FileText, Mail, MessageCircle, Search, X, Maximize2, ExternalLink } from "lucide-react";
-import { ALPHA_BROCHURE, alphaMoney, alphaPlan, alphaPlanNote, alphaShareText, type AlphaCatalogView, type AlphaUnitView } from "@/lib/alpha-belgrano-catalog";
+import { ALPHA_BROCHURE, alphaMoney, alphaPlan, alphaPlanNote, type AlphaCatalogView, type AlphaUnitView } from "@/lib/alpha-belgrano-catalog";
 import { SITE_URL } from "@/lib/seo";
 import styles from "./alpha-belgrano-board.module.css";
 
-export function AlphaBelgranoBoard({ catalog, canSeePrices }: { catalog: AlphaCatalogView; canSeePrices: boolean }) {
+export function AlphaBelgranoBoard({ catalog, canSeePrices, passes }: { passes: Record<string, string>; catalog: AlphaCatalogView; canSeePrices: boolean }) {
   const available = useMemo(() => catalog.units.filter(u => u.status === "disponible"), [catalog.units]);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("floor");
@@ -42,12 +42,18 @@ export function AlphaBelgranoBoard({ catalog, canSeePrices }: { catalog: AlphaCa
   function select(unit: AlphaUnitView | null) {
     setActive(unit); setCopyFallback(""); setNotice("");
     const url = new URL(window.location.href);
+    url.searchParams.delete("valores");
     if (unit) url.searchParams.set("unidad", unit.number);
     else url.searchParams.delete("unidad");
     window.history.replaceState(null, "", url);
   }
 
-  function message(unit: AlphaUnitView) { return alphaShareText(unit, catalog, SITE_URL); }
+  function message(unit: AlphaUnitView) { 
+    const link = new URL("/desarrollos/alpha-place-belgrano", SITE_URL);
+    link.searchParams.set("unidad", unit.number);
+    if (passes[unit.number]) link.searchParams.set("valores", passes[unit.number]);
+    return link.href;
+   }
   async function copy(unit: AlphaUnitView) {
     try {
       if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
@@ -103,7 +109,7 @@ export function AlphaBelgranoBoard({ catalog, canSeePrices }: { catalog: AlphaCa
             <p className={styles.unitMeta}>{unit.typology} · {unit.orientation} · Plano #{unit.plan}</p>
             <dl className={styles.areas}><div><dt>Total propio</dt><dd>{unit.total} m²</dd></div><div><dt>Cubiertos</dt><dd>{unit.covered} m²</dd></div><div><dt>Balcón</dt><dd>{unit.balcony} m²</dd></div></dl>
             {canSeePrices && unit.price !== undefined && <p className={styles.price}>{alphaMoney(unit.price)}<span>Precio de lista</span></p>}
-            <p className={styles.payment}>{unit.downPayment > 0 && <>Anticipo <strong>{alphaMoney(unit.downPayment)}</strong></>}{unit.installment > 0 && <span>24 cuotas de <strong>{alphaMoney(unit.installment)}</strong></span>}</p>
+            <p className={styles.payment}>{canSeePrices && unit.downPayment > 0 && <>Anticipo <strong>{alphaMoney(unit.downPayment)}</strong></>}{canSeePrices && unit.installment > 0 && <span>24 cuotas de <strong>{alphaMoney(unit.installment)}</strong></span>}</p>
             {shareActions(unit)}
           </div>
         </article>)}
@@ -120,7 +126,7 @@ export function AlphaBelgranoBoard({ catalog, canSeePrices }: { catalog: AlphaCa
           <h3>Superficies de la unidad</h3>
           <dl className={styles.detailAreas}><div><dt>Propia total</dt><dd>{active.total} m²</dd></div><div><dt>Superficie cubierta</dt><dd>{active.covered} m²</dd></div><div><dt>Balcón / terraza</dt><dd>{active.balcony} m²</dd></div></dl>
           <h3>{canSeePrices ? "Precio y financiación" : "Anticipo y cuotas"}</h3>
-          <div className={styles.financing}>{canSeePrices && active.price !== undefined && <div className={styles.totalPrice}><span>Precio total de lista<small>{catalog.list} · {catalog.date}</small></span><strong>{alphaMoney(active.price)}</strong></div>}<dl><div><dt>Anticipo</dt><dd>{active.downPayment > 0 ? alphaMoney(active.downPayment) : "Consultar"}</dd></div><div><dt>Plan de 24 cuotas</dt><dd>{active.installment > 0 ? `${alphaMoney(active.installment)} / mes` : "Consultar"}</dd></div></dl></div>
+          <div className={styles.financing}>{active.price !== undefined && <div className={styles.totalPrice}><span>Precio total de lista<small>{catalog.list} · {catalog.date}</small></span><strong>{alphaMoney(active.price)}</strong></div>}<dl><div><dt>Anticipo</dt><dd>{active.downPayment > 0 ? alphaMoney(active.downPayment) : "Consultar"}</dd></div><div><dt>Plan de 24 cuotas</dt><dd>{active.installment > 0 ? `${alphaMoney(active.installment)} / mes` : "Consultar"}</dd></div></dl></div>
           <div className={styles.planHeading}><h3>Plano de la unidad</h3>{alphaPlan(active) && <a href={alphaPlan(active)} target="_blank" rel="noopener noreferrer"><ExternalLink size={16} aria-hidden="true" />Ampliar plano</a>}</div>
           {alphaPlanNote(active) && <p className={styles.warning}>{alphaPlanNote(active)}</p>}
           {alphaPlan(active) ? <img className={styles.detailPlan} src={alphaPlan(active)} alt={`Plano #${active.plan} correspondiente a unidad ${active.number}`} width={1000} height={1000} /> : <p>El plano de esta unidad está pendiente de confirmación. Consultá el brochure o a tu asesor.</p>}

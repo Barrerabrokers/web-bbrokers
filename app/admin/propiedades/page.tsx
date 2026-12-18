@@ -1,10 +1,10 @@
 import { absoluteUrl } from "@/lib/seo";
-import { createShareToken, withShareParam } from "@/lib/share-token";
+import { pricePass, createShareToken, withShareParam } from "@/lib/share-token";
 import { ResaleSheet } from "@/components/resale-sheet";
 import { SortableCatalog } from "@/components/admin/sortable-catalog";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-import { canManageSiteSettings } from "@/lib/roles";
+import { canManageListings, canManageSiteSettings } from "@/lib/roles";
 import { ViewportVideo } from "@/components/viewport-video";
 import Link from "next/link";
 import Image from "next/image";
@@ -119,7 +119,7 @@ export default async function PropertiesAdminPage() {
               {(property.category === "usados" || property.category === "pozo") && (
                 <div className="mb-3">
                   <ResaleSheet property={property} pageUrl={absoluteUrl(withShareParam(
-                    `/propiedades/${property.id}`,
+                    `/propiedades/${property.id}?valores=${pricePass("property", property.id, canManageListings(session?.user.role)) ?? ""}`,
                     property.visibility === "agents" ? createShareToken("property", property.id) : undefined
                   ))} />
                 </div>

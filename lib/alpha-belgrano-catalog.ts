@@ -27,13 +27,13 @@ export interface AlphaCatalog {
 export type AlphaUnitView = Omit<AlphaUnit, "price"> & { price?: number };
 export type AlphaCatalogView = Omit<AlphaCatalog, "units"> & { units: AlphaUnitView[] };
 
-export function alphaCatalogForViewer(catalog: AlphaCatalog, canSeePrices: boolean): AlphaCatalogView {
+export function alphaCatalogForViewer(catalog: AlphaCatalog, canSeePrices: boolean, passes: Record<string, string> = {}): AlphaCatalogView {
   return {
     ...catalog,
     units: catalog.units.map(unit => {
-      if (canSeePrices) return { ...unit };
+      if (canSeePrices || passes[unit.number]) return { ...unit };
       const { price, ...publicUnit } = unit;
-      return publicUnit;
+      return { ...publicUnit, downPayment: 0, installment: 0 };
     }),
   };
 }

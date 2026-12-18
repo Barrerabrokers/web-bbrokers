@@ -1,3 +1,4 @@
+import { canManageListings } from "@/lib/roles";
 import { isAccessoryUnit, accessoryUnitLabel } from "@/lib/unit-kind";
 import { canSeeDevelopmentPrices, unitForPriceViewer } from "@/lib/development-price-visibility";
 import { canReadListing } from "@/lib/listing-visibility-policy";
@@ -30,6 +31,7 @@ export async function GET(
 ) {
   const params = await pendingparams;
   const session = await getServerSession(authOptions);
+  if (!canManageListings(session?.user.role)) return new NextResponse(null, { status: 404 });
   const unit = await getUnitById(params.id);
 
   if (!unit) {

@@ -52,7 +52,7 @@ export function PropertyCard({ property }: { property: Property }) {
             {property.title}
           </h3>
           <span className="font-display text-xl md:text-2xl text-ink whitespace-nowrap">
-            {formatPrice(property.price)}
+            {property.price ? formatPrice(property.price) : "Consultar"}
           </span>
         </div>
 

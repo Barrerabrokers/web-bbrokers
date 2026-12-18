@@ -1,3 +1,4 @@
+import { publicProperty } from "@/lib/development-price-visibility";
 import { Suspense } from "react";
 import { MetaCatalogEvent } from "@/components/meta-website-tracking";
 import { serializeJsonLd } from "@/lib/seo-structured-data";
@@ -46,11 +47,12 @@ export default async function PropertiesPage({
   const searchParams = await pendingsearchParams;
   const category = searchParams.categoria;
   const visibility = await getListingVisibilityFilter();
-  const properties = await getProperties({
+  const records = await getProperties({
     ...(category ? { category } : {}),
     visibility,
   });
 
+  const properties = visibility === "public" ? records.map(publicProperty) : records;
   const activeCategory = category
     ? PROPERTY_CATEGORIES.find((c) => c.value === category)
     : null;
@@ -99,7 +101,7 @@ export default async function PropertiesPage({
           offers: {
             "@type": "Offer",
             priceCurrency: property.currency || "USD",
-            price: property.price,
+            price: property.price || undefined,
             availability:
               property.status === "disponible"
                 ? "https://schema.org/InStock"
