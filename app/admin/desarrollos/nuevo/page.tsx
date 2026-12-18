@@ -1,5 +1,9 @@
 "use client";
 
+import { DriveBrochureField } from "@/components/admin/drive-brochure-field";
+import { driveBrochure } from "@/lib/drive-brochure";
+
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -31,6 +35,7 @@ export default function NewDevelopmentPage() {
   const [videoUrls, setVideoUrls] = useState<string[]>([]);
   const [videoIsPrimary, setVideoIsPrimary] = useState(false);
   const [priceListFile, setPriceListFile] = useState<File | null>(null);
+  const [brochureLink, setBrochureLink] = useState("");
   const [priceListLink, setPriceListLink] = useState("");
 
   const [formData, setFormData] = useState({
@@ -160,6 +165,11 @@ export default function NewDevelopmentPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    const brochure = driveBrochure(brochureLink);
+    if (brochureLink.trim() && !brochure) {
+      setError("Revisá el enlace del brochure de Google Drive.");
+      return;
+    }
     if (items.length === 0) {
       setError("Debes subir al menos una imagen del desarrollo");
       return;
@@ -197,6 +207,7 @@ export default function NewDevelopmentPage() {
           visibility: formData.visibility,
           agentId: session?.user?.id,
           images,
+          brochureUrl: brochure?.view,
           priceListUrl,
           videoUrl: videoUrl || undefined,
           videoUrls,
@@ -416,6 +427,11 @@ export default function NewDevelopmentPage() {
           </p>
         </div>
 
+
+        <div className="mb-8 pb-8 border-b border-ink/15">
+          <h2 className="label-tracking text-ink/85 mb-3">Brochure PDF</h2>
+          <DriveBrochureField value={brochureLink} onChange={setBrochureLink} />
+        </div>
 
         {/* MAIN FIELDS */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

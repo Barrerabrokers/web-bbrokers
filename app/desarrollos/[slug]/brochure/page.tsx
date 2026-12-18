@@ -1,3 +1,4 @@
+import { driveBrochure } from "@/lib/drive-brochure";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -20,6 +21,7 @@ export default async function BrochurePage({
   const development = await getDevelopmentBySlug(params.slug);
   if (!development) notFound();
   if (!development.brochureUrl) notFound();
+  const drive = driveBrochure(development.brochureUrl);
 
   return (
     <div className="min-h-screen bg-bone flex flex-col">
@@ -47,14 +49,14 @@ export default async function BrochurePage({
                 </p>
               </div>
               <a
-                href={development.brochureUrl}
+                href={drive?.view ?? development.brochureUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                download
+                download={!drive}
                 className="btn-primary inline-flex items-center gap-2"
               >
                 <Download className="h-4 w-4" />
-                Descargar PDF
+                {drive ? "Abrir en Google Drive" : "Descargar PDF"}
               </a>
             </div>
           </div>
@@ -64,7 +66,7 @@ export default async function BrochurePage({
             {/* Desktop: embedded PDF viewer */}
             <div className="hidden md:block">
               <iframe
-                src={`${development.brochureUrl}#toolbar=1&navpanes=0`}
+                src={drive?.preview ?? `${development.brochureUrl}#toolbar=1&navpanes=0`}
                 className="w-full h-[85vh] border-0"
                 title={`Brochure - ${development.name}`}
               />
@@ -81,13 +83,13 @@ export default async function BrochurePage({
                 {development.name} en formato PDF.
               </p>
               <a
-                href={development.brochureUrl}
+                href={drive?.view ?? development.brochureUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="btn-primary inline-flex items-center gap-2"
               >
                 <Download className="h-4 w-4" />
-                Ver / Descargar PDF
+                {drive ? "Ver en Google Drive" : "Ver / Descargar PDF"}
               </a>
             </div>
           </div>

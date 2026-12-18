@@ -1,5 +1,9 @@
 "use client";
 
+import { DriveBrochureField } from "@/components/admin/drive-brochure-field";
+import { driveBrochure } from "@/lib/drive-brochure";
+
+
 import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Save, Trash2, ChevronDown, ChevronUp, ImageIcon, Loader2, FileText, Upload, X, ListPlus, Link2 } from "lucide-react";
@@ -63,6 +67,7 @@ export function DevelopmentEditor({ development }: Props) {
 
   // === BROCHURE STATE ===
   const [brochureUrl, setBrochureUrl] = useState<string>(development.brochureUrl || "");
+  const [brochureLink, setBrochureLink] = useState("");
   const [brochureFile, setBrochureFile] = useState<File | null>(null);
   const [brochureExpanded, setBrochureExpanded] = useState(false);
   const [isUploadingBrochure, setIsUploadingBrochure] = useState(false);
@@ -225,6 +230,7 @@ export function DevelopmentEditor({ development }: Props) {
 
   // Upload brochure PDF if new file selected
   const uploadBrochure = async (): Promise<string | undefined> => {
+    if (brochureLink.trim()) return driveBrochure(brochureLink)?.view;
     if (!brochureFile) return brochureUrl || undefined;
     return uploadDocumentToSupabase(brochureFile, "brochures");
   };
@@ -287,6 +293,9 @@ export function DevelopmentEditor({ development }: Props) {
     setIsLoading(true);
 
     try {
+      if (brochureLink.trim() && !driveBrochure(brochureLink)) {
+        throw new Error("Revisá el enlace del brochure de Google Drive.");
+      }
       // First upload any new images
       const images = await uploadAndBuildImages();
 
@@ -334,6 +343,9 @@ export function DevelopmentEditor({ development }: Props) {
         return;
       }
 
+      setBrochureUrl(finalBrochureUrl || "");
+      setBrochureFile(null);
+      setBrochureLink("");
       setPriceListUrl(finalPriceListUrl || "");
       setPriceListFile(null);
 
@@ -823,7 +835,7 @@ export function DevelopmentEditor({ development }: Props) {
                 ? "Ocultar"
                 : brochureUrl
                 ? "Brochure cargado · Click para editar"
-                : "Subir brochure del desarrollo en PDF"}
+                : "Subir PDF o pegar enlace de Google Drive"}
             </p>
           </div>
           {brochureExpanded ? (
@@ -908,6 +920,7 @@ export function DevelopmentEditor({ development }: Props) {
                           setError("El PDF es muy grande (máx 20MB)");
                           return;
                         }
+                        setBrochureLink("");
                         setBrochureFile(file);
                       }
                       e.target.value = "";
@@ -918,6 +931,14 @@ export function DevelopmentEditor({ development }: Props) {
                   PDF · Máximo 20MB · Se mostrará en una página pública para clientes
                 </p>
               </div>
+            )}
+
+            <DriveBrochureField value={brochureLink} onChange={(link) => {
+              setBrochureLink(link);
+              if (link.trim()) setBrochureFile(null);
+            }} />
+            {brochureUrl && driveBrochure(brochureLink) && (
+              <p className="text-xs text-ink/65">Al guardar, el nuevo enlace reemplazará al brochure actual.</p>
             )}
 
             {/* Save button */}
