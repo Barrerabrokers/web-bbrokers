@@ -1,3 +1,4 @@
+import {validateNodes} from './mia/flows/guiado-2-opciones';
 import { getActiveMetaMessageCampaigns } from '@/lib/meta-ads';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
@@ -13,7 +14,7 @@ export async function campaignAdmin(request:NextRequest) {
   if(request.method!=='GET' && request.headers.get('origin')!==request.nextUrl.origin)throw new Error('Origen no autorizado.');
   return session.user.id;
 }
-export const campaignSchema=z.object({guiado:z.boolean().nullable().optional(),pool_guiado:z.string().max(3000).nullable().optional(),campaign_id:z.string().trim().min(1).max(200),campaign_nombre:z.string().trim().min(1).max(200),desarrollo:z.string().uuid(),imagen_url:z.string().url().max(2048).nullable(),texto:z.string().trim().min(1).max(8000).refine(t=>[...t.matchAll(/\{\{(.*?)\}\}/g)].every(m=>(CAMPAIGN_VARIABLES as readonly string[]).includes(m[1].trim())), 'Variable desconocida.'),activo:z.boolean().default(true)}).strict();
+export const campaignSchema=z.object({nodos:z.string().max(40000).nullable().optional(),guiado:z.boolean().nullable().optional(),pool_guiado:z.string().max(3000).nullable().optional(),campaign_id:z.string().trim().min(1).max(200),campaign_nombre:z.string().trim().min(1).max(200),desarrollo:z.string().uuid(),imagen_url:z.string().url().max(2048).nullable(),texto:z.string().trim().min(1).max(8000).refine(t=>[...t.matchAll(/\{\{(.*?)\}\}/g)].every(m=>(CAMPAIGN_VARIABLES as readonly string[]).includes(m[1].trim())), 'Variable desconocida.'),activo:z.boolean().default(true)}).strict();
 export function campaignError(error:unknown) {
   const message=error instanceof z.ZodError?'Revisá los campos: '+error.errors.map(e=>e.path.join('.')+': '+e.message).join('; '):error instanceof Error?error.message:'No se pudo guardar el mensaje.';
   const code=(error as any)?.code;
@@ -22,6 +23,10 @@ export function campaignError(error:unknown) {
 export async function saveCampaign(request:NextRequest,id?:string) {
   try {
     const actor=await campaignAdmin(request), data=campaignSchema.parse(await request.json());
+    if(data.guiado||data.nodos){
+     if(!data.nodos||!data.pool_guiado)throw Error('Completá los nodos y el pool.')
+     validateNodes(JSON.parse(data.nodos))
+    }
     if(id&&!z.string().uuid().safeParse(id).success)throw new Error('Identificador inválido.');
     const active=await getActiveMetaMessageCampaigns();
     if(!active.some(c=>c.id===data.campaign_id))throw new Error('Seleccioná una campaña activa en Meta.');

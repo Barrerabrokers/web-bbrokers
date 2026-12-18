@@ -157,7 +157,11 @@ export async function processMiaSalesPilot(options:{leadIds?:string[]}={}){
   const [guidedSchema]=await sql`SELECT to_regclass('public.crm_mia_guided') IS NOT NULL ready`;
   for(const job of jobs){
    if(guidedSchema.ready&&job.channel!=='email'){
-    const [guided]=await sql`SELECT 1 FROM crm_mia_guided WHERE lead_id=${job.lead_id}`;
+    const [guided]=await sql`SELECT 1 FROM crm_mia_guided WHERE lead_id=${job.lead_id}
+    UNION ALL SELECT 1 FROM crm_leads l JOIN crm_campaign_messages m ON
+    (m.campaign_id IN (l.campaign_id,l.meta_properties->>'meta_campaign_id',l.meta_properties->>'whatsapp_referral_campaign_id',l.meta_properties->>'meta_ad_id')
+     OR lower(m.campaign_nombre)=lower(coalesce(l.meta_properties->>'meta_campaign_name',l.meta_properties->>'whatsapp_referral_campaign_name')))
+    WHERE l.id=${job.lead_id} AND m.guiado AND m.activo LIMIT 1`;
     if(guided)continue;
    }
    const [e]=await sql`SELECT * FROM crm_mia_sales_enrollments WHERE lead_id=${job.lead_id}`;

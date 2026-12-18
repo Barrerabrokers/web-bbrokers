@@ -20,11 +20,19 @@ export function templateParams(body: string, text: string) {
   }
   if (offset === text.length) return values;
 }
+export function matchesReplies(components: any[], buttons: { id: string; title: string }[]) {
+  const quick = components.filter((x) => x.type === 'BUTTONS').flatMap((x) => x.buttons || []);
+  return (
+    quick.length === buttons.length &&
+    buttons.every((b, i) => quick[i]?.type === 'QUICK_REPLY' && quick[i]?.text === b.title)
+  );
+}
 export async function guidedTemplate(
   phone: string,
   phoneId: string | undefined,
   text: string,
-  image?: string,
+  image: string | undefined,
+  buttons: { id: string; title: string }[],
 ) {
   const stored = await getWhatsAppChannelCredentials();
   const sender = selectWhatsAppSender(
@@ -53,9 +61,10 @@ export async function guidedTemplate(
     if (
       t.status !== 'APPROVED' ||
       !/^es(_AR)?$/.test(t.language) ||
-      t.components.some((x: any) => !['BODY', 'HEADER'].includes(x.type))
+      t.components.some((x: any) => !['BODY', 'HEADER', 'BUTTONS'].includes(x.type))
     )
       continue;
+    if (!matchesReplies(t.components, buttons)) continue;
     const header = t.components.find((x: any) => x.type === 'HEADER');
     if (image ? header?.format !== 'IMAGE' : !!header) continue;
     const params = templateParams(t.components.find((x: any) => x.type === 'BODY')?.text || '', text);
@@ -64,6 +73,14 @@ export async function guidedTemplate(
     if (image) components.push({ type: 'header', parameters: [{ type: 'image', image: { link: image } }] });
     if (params.length)
       components.push({ type: 'body', parameters: params.map((value) => ({ type: 'text', text: value })) });
+    buttons.forEach((b, i) =>
+      components.push({
+        type: 'button',
+        sub_type: 'quick_reply',
+        index: String(i),
+        parameters: [{ type: 'payload', payload: b.id }],
+      }),
+    );
     await assertWhatsAppRegistered(sender, version);
     const sent = await fetch(base + sender.phoneNumberId + '/messages', {
       method: 'POST',

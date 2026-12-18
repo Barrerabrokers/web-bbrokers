@@ -7,7 +7,17 @@ import { getMiaAccess, miaAccessAllows } from '../../mia-access';
 import { claimWhatsAppHumanSend, releaseWhatsAppSend } from '../../whatsapp-turn-lock';
 import { saveWhatsAppMessage, sendWhatsAppText, sendWhatsAppCampaignImage } from '../../whatsapp-inbox';
 import { WhatsAppImageRejectedError } from '../../whatsapp-send';
-import { match, start, turn, prompt, zonaActiva, type Estado, type Lead } from './guiado-2-opciones';
+import {
+  guidedButtons,
+  validateNodes,
+  match,
+  start,
+  turn,
+  prompt,
+  zonaActiva,
+  type Estado,
+  type Lead,
+} from './guiado-2-opciones';
 import { catalog, profile } from './catalogo';
 import { guidedTemplate } from './template';
 
@@ -29,7 +39,7 @@ async function context(sql: DB, id: string) {
  g.state as guided,g.pending,g.due_at,
  (SELECT max(created_at) FROM crm_whatsapp_messages WHERE conversation_id=c.id AND direction='inbound' AND status NOT IN ('historical','cleared')) as inbound,
  EXISTS(SELECT 1 FROM crm_whatsapp_messages WHERE conversation_id=c.id AND direction='outbound' AND status NOT IN ('failed','error','cleared')) as prior,
- m.activo,m.guiado,m.pool_guiado,m.campaign_nombre,m.imagen_url
+ m.activo,m.guiado,m.nodos,m.pool_guiado,m.campaign_nombre,m.imagen_url
  FROM crm_whatsapp_conversations c JOIN crm_leads l ON l.id=c.lead_id
  LEFT JOIN crm_mia_guided g ON g.conversation_id=c.id AND g.lead_id=l.id
  LEFT JOIN LATERAL (SELECT * FROM crm_campaign_messages x WHERE x.campaign_id IN
@@ -107,8 +117,7 @@ export async function reminder(s: Estado, l: Lead, inventory: typeof catalog = c
     s.anterior = s.current_node;
     s.current_node = 'R72';
   }
-  if (s.current_node === 'N1' && s.etapa_reenganche === 1)
-    return '¿Para qué buscabas este tipo de unidad? Podés elegir una opción o las dos:\n1. Inversión\n2. Vivienda';
+  if (s.current_node === 'N1' && s.etapa_reenganche === 1) return prompt(s, l);
   if (s.etapa_reenganche === 2) {
     const pick = match(s, l, await inventory(s.desarrollos_pool)).find(
       (x) => !s.unidades_enviadas.some((u) => u.id === x.unit.id),
@@ -117,12 +126,28 @@ export async function reminder(s: Estado, l: Lead, inventory: typeof catalog = c
   }
   return prompt(s, l);
 }
-async function dispatch(r: any, text: string, image?: string) {
+async function dispatch(r: any, s: Estado, text: string, image?: string) {
+  const buttons = guidedButtons(s, text);
   const info = image && text.length <= 1024 ? await validateCampaignImage(image).catch(() => null) : null;
   const attachment =
     image && info ? { ...info, type: 'image' as const, storagePath: '', url: image } : undefined;
   const outside = !r.inbound || Date.now() - new Date(r.inbound).getTime() >= 86400000;
-  if (outside) return { provider: await guidedTemplate(r.destination, r.sender, text, image), attachment };
+  if (outside)
+    return { provider: await guidedTemplate(r.destination, r.sender, text, image, buttons), attachment };
+  if (buttons.length && text.length <= 1024) {
+    try {
+      return {
+        provider: await sendWhatsAppText(r.destination, text, r.sender, 'ai', buttons, attachment?.url),
+        attachment,
+      };
+    } catch (e) {
+      if (
+        !(e instanceof Error) ||
+        !/WhatsApp rechazó el mensaje \(código (100|131051|131009)\)/.test(e.message)
+      )
+        throw e;
+    }
+  }
   if (image && attachment) {
     try {
       return { provider: await sendWhatsAppCampaignImage(r.destination, image, text, r.sender), attachment };
@@ -130,7 +155,7 @@ async function dispatch(r: any, text: string, image?: string) {
       if (!(e instanceof WhatsAppImageRejectedError)) throw e;
     }
   }
-  return { provider: await sendWhatsAppText(r.destination, text, r.sender, 'ai'), attachment: undefined };
+  return { provider: await sendWhatsAppText(r.destination, text, r.sender, 'ai', []), attachment: undefined };
 }
 
 // The webhook and the retry worker already own the same per-conversation send lock.
@@ -142,6 +167,7 @@ export async function deliverGuided(id: string, messageId: string, scheduled = f
     if (!r.guided?.confirmada && /^(reuni[oó]n|no contactar|vendido|perdido)$/i.test(r.status)) return;
     const lead = profile(r),
       s: Estado = r.guided || start(lead, r.pool_guiado?.split('|'));
+    if (!s.nodes && r.nodos) s.nodes = validateNodes(JSON.parse(r.nodos));
     if (s.lastId === messageId || ['FIN', 'BAJA', 'HUMANO'].includes(s.current_node)) return;
     let text: string;
     if (scheduled) {
@@ -178,6 +204,7 @@ export async function deliverGuided(id: string, messageId: string, scheduled = f
         book: (state) => guidedBooking(id, state, lead),
       });
     }
+    if (text) guidedButtons(s, text);
     await sql`INSERT INTO crm_mia_guided(conversation_id,lead_id,state,pending,due_at) VALUES(${id},${r.id},${sql.json(s as any)},${text || null},NULL)
     ON CONFLICT(conversation_id) DO UPDATE SET state=excluded.state,pending=excluded.pending,due_at=NULL,updated_at=now()`;
     const human = s.current_node === 'HUMANO',
@@ -204,7 +231,7 @@ export async function deliverGuided(id: string, messageId: string, scheduled = f
     if (s.etapa_reenganche === 4) await sql`UPDATE crm_leads SET status='Seguimiento' WHERE id=${r.id}`;
     if (text) {
       const image = !scheduled && !r.guided && s.current_node === 'N1' ? r.imagen_url : undefined;
-      const { provider, attachment } = await dispatch(r, text, image).catch(async (error) => {
+      const { provider, attachment } = await dispatch(r, s, text, image).catch(async (error) => {
         await notifyMiaSales(
           sql,
           r.id,

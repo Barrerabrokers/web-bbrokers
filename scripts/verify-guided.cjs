@@ -158,7 +158,7 @@ test('proyecto explícito', async () => {
   assert.equal(f.s.current_node, 'N1');
   assert.equal(match(f.s, lead, units)[0].unit.project, pool[1]);
   const l = { ...lead, project: pool[2] };
-  assert(!prompt(start(l), l).includes(pool[0]));
+  assert(pool.every((name) => prompt(start(l), l).includes(name)));
 });
 for (const [t, node] of [
   ['1', 'A2'],
@@ -401,7 +401,16 @@ test('N1 imagen con pie de foto, webhook repetido y agrupación en el siguiente 
   db.releaseSharedDatabase = async () => {};
   image.validateCampaignImage = async () => ({ size: 1, mimeType: 'image/jpeg', filename: 'test.jpg' });
   wa.sendWhatsAppCampaignImage = async () => 'image';
-  wa.sendWhatsAppText = async () => 'text';
+  wa.sendWhatsAppText = async (_, text, id, type, buttons, image) => {
+    assert.equal(buttons.length, 2);
+    assert(!text.includes('disponibilidad y valores actualizados'));
+    if (image)
+      assert.deepEqual(
+        buttons.map((b) => b.id),
+        ['N1_1', 'N1_2'],
+      );
+    return image ? 'image' : 'text';
+  };
   wa.saveWhatsAppMessage = async (m) => saved.push(m);
   try {
     await deliverGuided('chat', 'a');
@@ -428,4 +437,105 @@ test('N1 imagen con pie de foto, webhook repetido y agrupación en el siguiente 
       image.validateCampaignImage,
     ] = original;
   }
+});
+
+const {
+  guidedButtons,
+  initialNodes,
+  validateNodes,
+  keys,
+  guidedPayload,
+} = require('../lib/mia/flows/guiado-2-opciones.ts');
+test('pool inicial completo', () =>
+  assert.deepEqual(pool, ['Alpha Place Belgrano', 'Alpha Place Libertador', 'Migueletes 2380']));
+test('validación de guardado y envío para todos los nodos', () => {
+  for (const k of keys)
+    for (const field of ['body', 'a', 'b']) {
+      const n = structuredClone(initialNodes);
+      n[k][field] = ' ';
+      assert.throws(() => validateNodes(n));
+      assert.throws(() => guidedButtons({ ...start(lead), nodes: n }, prompt(start(lead), lead)));
+    }
+  for (const text of ['Hola', 'Hola\n1. Sí', 'Hola\n1. Sí\n2. No\n3. Otra'])
+    assert.throws(() => guidedButtons(start(lead), text));
+});
+test('recorrido completo guiado sin saludo habitual', async () => {
+  const f = flow();
+  f.s.nodes = initialNodes;
+  for (const input of [
+    'hola',
+    'N1_1',
+    'A2_1',
+    'N3_2',
+    'N3b_1',
+    'N3c_1',
+    'N4_1',
+    'N5_1',
+    'N6_1',
+    'CIERRE_1',
+  ]) {
+    const text = await f.send(input);
+    assert.doesNotMatch(text, /disponibilidad y valores actualizados|\{\{/);
+    assert.equal(text.match(/^[12]\. /gm)?.length, 2);
+    const buttons = guidedButtons(f.s, text);
+    assert.equal(buttons.length, 2);
+    assert(buttons.every((b) => b.title.length <= 20 && guidedPayload(b.id) === b.id));
+  }
+  assert.equal(f.count(), 1);
+});
+test('payload, número, texto, sinónimo y las dos', async () => {
+  for (const [input, k] of [
+    ['N1_1', 'A2'],
+    ['2', 'B2'],
+    ['Inversión', 'A2'],
+    ['vivir', 'B2'],
+    ['las dos', 'N3'],
+  ]) {
+    const f = flow();
+    f.s.nodes = initialNodes;
+    await f.path(input);
+    assert.equal(f.s.current_node, k);
+  }
+});
+test('envío interactivo con imagen y dos respuestas en un solo mensaje', async () => {
+  const { deliverWhatsAppText } = require('../lib/whatsapp-send.ts');
+  const save = global.fetch,
+    s = start(lead),
+    text = prompt(s, lead),
+    buttons = guidedButtons(s, text);
+  try {
+    global.fetch = async (_, args) => {
+      const body = JSON.parse(args.body);
+      assert.equal(body.interactive.header.image.link, 'https://example.org/img.jpg');
+      assert.equal(body.interactive.body.text, text);
+      assert.deepEqual(
+        body.interactive.action.buttons.map((x) => x.reply),
+        buttons,
+      );
+      return Response.json({ messages: [{ id: 'ok' }] });
+    };
+    assert.equal(
+      await deliverWhatsAppText(
+        { phoneNumberId: '123', token: 'mock' },
+        '123',
+        text,
+        'v23.0',
+        buttons,
+        'https://example.org/img.jpg',
+      ),
+      'ok',
+    );
+  } finally {
+    global.fetch = save;
+  }
+});
+
+test('plantilla N1 exige ambas respuestas rápidas en orden', () => {
+  const { matchesReplies } = require('../lib/mia/flows/template.ts');
+  const s = start(lead),
+    buttons = guidedButtons(s, prompt(s, lead));
+  const quick = buttons.map((b) => ({ type: 'QUICK_REPLY', text: b.title }));
+  assert(!matchesReplies([], buttons));
+  assert(!matchesReplies([{ type: 'BUTTONS', buttons: quick.slice(1) }], buttons));
+  assert(matchesReplies([{ type: 'BUTTONS', buttons: quick }], buttons));
 });

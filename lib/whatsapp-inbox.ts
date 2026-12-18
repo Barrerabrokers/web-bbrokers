@@ -407,14 +407,14 @@ export function verifyWhatsAppSignature(rawBody: string, signature: string | nul
   return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature));
 }
 
-export async function sendWhatsAppText(phone: string, text: string, businessPhoneNumberId?: string, senderType:"ai"|"agent"="agent") {
+export async function sendWhatsAppText(phone: string, text: string, businessPhoneNumberId?: string, senderType:"ai"|"agent"="agent",guided?:{id:string;title:string}[],headerImage?:string) {
   const saved = await getWhatsAppChannelCredentials();
   const token = process.env.WHATSAPP_ACCESS_TOKEN || saved?.accessToken || process.env.META_ACCESS_TOKEN;
   const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID || saved?.phoneNumberId;
   const sender = selectWhatsAppSender(businessPhoneNumberId, { token, phoneNumberId }, process.env.WHATSAPP_TEST_ACCESS_TOKEN);
   const version=process.env.WHATSAPP_GRAPH_VERSION || "v23.0";
   await assertWhatsAppRegistered(sender,version);
-  try{return await deliverWhatsAppText(sender,phone,text,version,senderType==='ai'?miaOpeningButtons(text):undefined);}
+  try{return await deliverWhatsAppText(sender,phone,text,version,guided?(guided.length?guided:undefined):senderType==='ai'?miaOpeningButtons(text):undefined,headerImage);}
   catch(error){await recordWhatsAppRegistrationFailure(error,phone,text,senderType);throw error;}
 }
 

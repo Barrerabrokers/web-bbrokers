@@ -5,7 +5,7 @@ import { normalizeMiaSearch } from '@/lib/mia-agent-search';
 import type { MiaOpportunity } from '@/lib/mia-opportunities';
 import { getSharedDatabase, releaseSharedDatabase } from '@/lib/database-pool';
 import { campaignIdFromLead } from '@/lib/campaign-message-policy';
-export type CampaignMessage = {guiado?:boolean|null; pool_guiado?:string|null; id:string; campaign_id:string; campaign_nombre:string; desarrollo:string; imagen_url:string|null; texto:string; activo:boolean; updated_at:string; updated_by:string|null; development_name?:string; development_location?:string};
+export type CampaignMessage = {nodos?:string|null; guiado?:boolean|null; pool_guiado?:string|null; id:string; campaign_id:string; campaign_nombre:string; desarrollo:string; imagen_url:string|null; texto:string; activo:boolean; updated_at:string; updated_by:string|null; development_name?:string; development_location?:string};
 let ready: Promise<void> | undefined;
 export function ensureCampaignMessagesSchema() {
   return ready ||= (async () => { const sql = getSharedDatabase(); try {
@@ -15,7 +15,7 @@ export function ensureCampaignMessagesSchema() {
       imagen_url TEXT, texto TEXT NOT NULL, activo BOOLEAN NOT NULL DEFAULT TRUE,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_by UUID REFERENCES agents(id) ON DELETE SET NULL
     )`;
-    await sql`ALTER TABLE crm_campaign_messages ADD COLUMN IF NOT EXISTS guiado BOOLEAN, ADD COLUMN IF NOT EXISTS pool_guiado TEXT`;
+    await sql`ALTER TABLE crm_campaign_messages ADD COLUMN IF NOT EXISTS nodos TEXT, ADD COLUMN IF NOT EXISTS guiado BOOLEAN, ADD COLUMN IF NOT EXISTS pool_guiado TEXT`;
     await sql`CREATE TABLE IF NOT EXISTS crm_mia_guided (
       conversation_id UUID PRIMARY KEY REFERENCES crm_whatsapp_conversations(id) ON DELETE CASCADE,
       lead_id UUID NOT NULL REFERENCES crm_leads(id) ON DELETE CASCADE,
@@ -30,8 +30,8 @@ export async function assignLeadCampaign(leadId:string, campaignId:string|null) 
   if (!campaignId) return;
   await ensureCampaignMessagesSchema(); const sql=getSharedDatabase();
   try { await sql`UPDATE crm_leads SET campaign_id=${campaignId},
-    development_id=COALESCE(development_id,(SELECT desarrollo FROM crm_campaign_messages WHERE campaign_id=${campaignId})),
-    development_name_text=CASE WHEN development_id IS NULL THEN COALESCE((SELECT d.name FROM crm_campaign_messages m JOIN developments d ON d.id=m.desarrollo WHERE m.campaign_id=${campaignId}),development_name_text) ELSE development_name_text END
+    development_id=COALESCE(development_id,(SELECT desarrollo FROM crm_campaign_messages WHERE campaign_id=${campaignId} AND guiado IS NOT TRUE)),
+    development_name_text=CASE WHEN development_id IS NULL THEN COALESCE((SELECT d.name FROM crm_campaign_messages m JOIN developments d ON d.id=m.desarrollo WHERE m.campaign_id=${campaignId} AND m.guiado IS NOT TRUE),development_name_text) ELSE development_name_text END
     WHERE id=${leadId}`;
   } finally {await releaseSharedDatabase(sql);}
 }
@@ -55,7 +55,7 @@ export async function getOpeningCampaign(conversationId:string) {
     if(!lead)return null;
     const campaignId=campaignIdFromLead(lead),parentCampaignId=lead.meta_properties?.meta_campaign_id||null; if(!campaignId&&!parentCampaignId)return null;
     const [campaign]=await sql`SELECT m.*,d.name AS development_name,d.location AS development_location FROM crm_campaign_messages m JOIN developments d ON d.id=m.desarrollo WHERE (m.campaign_id=${campaignId} OR m.campaign_id=${parentCampaignId}) AND m.activo=TRUE AND m.imagen_url IS NOT NULL ORDER BY CASE WHEN m.campaign_id=${campaignId} THEN 0 ELSE 1 END LIMIT 1`;
-    if(!campaign || lead.development_id && lead.development_id!==campaign.desarrollo)return null;
+    if(campaign?.guiado || !campaign || lead.development_id && lead.development_id!==campaign.desarrollo)return null;
     await sql`UPDATE crm_leads SET campaign_id=${campaignId},development_id=COALESCE(development_id,${campaign.desarrollo}::uuid) WHERE id=${lead.id}`;
     return {lead,campaign:campaign as unknown as CampaignMessage};
   } finally {await releaseSharedDatabase(sql);}
@@ -79,7 +79,7 @@ export async function getInquiryCampaign(conversationId:string) {
   const exact=rows.find(m=>normal===normalizeMiaSearch(m.campaign_nombre)||normal===normalizeMiaSearch(m.campaign_id));
   const choices=project?rows.filter(m=>m.development_name===project.name):exact?[exact]:[];
   const campaign=choices.find(m=>m.campaign_id===campaignIdFromLead(lead))||choices.find(m=>m.campaign_id===lead.meta_properties?.meta_campaign_id)||choices.find(m=>m.activo)||choices[0];
-  if(!campaign?.activo||!campaign.imagen_url)return null;
+  if(campaign?.guiado||!campaign?.activo||!campaign.imagen_url)return null;
   return {lead,campaign:campaign as unknown as CampaignMessage};
  }finally{await releaseSharedDatabase(sql);}
 }

@@ -50,10 +50,12 @@ type Node =
   | 'CIERRE'
   | 'PAUSA'
   | 'R72'
+  | 'FICHA'
   | 'FIN'
   | 'HUMANO'
   | 'BAJA';
 export type Estado = {
+  nodes?: Nodes;
   current_node: Node;
   campana_zona: string;
   zona: string;
@@ -210,14 +212,15 @@ function detail(u: Unidad, near: boolean) {
     u.url
   );
 }
-export function prompt(s: Estado, l: Lead, short = false) {
+function basePrompt(s: Estado, l: Lead, short = false) {
   const z = s.zona,
     h = s.horarios_ofrecidos,
     e = s.elegido;
   const names = [...s.desarrollos_pool].sort(
     (a, b) => Number(b === 'Alpha Place Libertador') - Number(a === 'Alpha Place Libertador'),
   );
-  const list = s.desarrollo_interes || new Intl.ListFormat('es-AR').format(names);
+  const list =
+    (s.current_node !== 'N1' && s.desarrollo_interes) || new Intl.ListFormat('es-AR').format(names);
   const terms = [l.anticipo && 'anticipo de ' + l.anticipo, l.cuotas && 'cuotas de ' + l.cuotas]
     .filter(Boolean)
     .join(' y ');
@@ -321,8 +324,10 @@ export function prompt(s: Estado, l: Lead, short = false) {
         'Sí, enviame la ficha',
         'No, lo vemos en la reunión',
       );
+    case 'FICHA':
+      return options('¿Cómo seguimos?', 'Lo vemos en la reunión', 'Hablar con asesor');
     case 'PAUSA':
-      return 'Perfecto, te escribo mañana. ¿Preferís 1. A la mañana o 2. A la tarde?';
+      return options('Perfecto, te escribo mañana. ¿Qué preferís?', 'A la mañana', 'A la tarde');
     case 'R72':
       return options('¿Seguís buscando en ' + z + '?', 'Sí, sigo buscando', 'Ya no');
     case 'BAJA':
@@ -387,7 +392,9 @@ export async function turn(s: Estado, l: Lead, input: string, id: string, io: Se
   s.lastId = id;
   s.ultimo_mensaje_at = now.toISOString();
   s.etapa_reenganche = 0;
-  const t = norm(input),
+  const payload = guidedPayload(input);
+  if (payload && !payload.startsWith(s.current_node + '_')) return '';
+  const t = norm(payload ? payload.slice(-1) : input),
     node = s.current_node,
     project = mention(input, s.desarrollos_pool);
   if (project && (!opening || !s.desarrollo_interes)) s.desarrollo_interes = project;
@@ -402,7 +409,11 @@ export async function turn(s: Estado, l: Lead, input: string, id: string, io: Se
     return prompt(s, l);
   }
   if (opening) return prompt(s, l);
-  const c = choice(s, t);
+  if (node === 'N6' && input.includes('?')) return prompt(s, l);
+  const exact = [...prompt(s, l).matchAll(/^[12]\. (.+)$/gm)].findIndex((m) => norm(m[1]) === t) + 1;
+  const label = titles(s).findIndex((v) => norm(v) === t) + 1;
+  const c = exact || label || choice(s, t);
+  if (node === 'N1' && c === 3 && s.nodes?.N1.both === false) return prompt(s, l);
   let intent = '';
   if (
     !c &&
@@ -424,6 +435,8 @@ export async function turn(s: Estado, l: Lead, input: string, id: string, io: Se
   }
   if (
     !s.confirmada &&
+    !exact &&
+    !label &&
     (intent === 'pausa' || /manana por favor|estoy ocupad|despues|pausa|mas tarde|^manana$/.test(t)) &&
     !(node === 'N3c' && t === 'manana')
   ) {
@@ -435,10 +448,12 @@ export async function turn(s: Estado, l: Lead, input: string, id: string, io: Se
     return prompt(s, l);
   }
   if (
-    intent === 'pregunta' ||
-    project ||
-    /precio|cuanto|informacion|disponibilidad|valor|metros|detalles/.test(t) ||
-    (input.includes('?') && (!c || node === 'N6'))
+    !exact &&
+    !label &&
+    (intent === 'pregunta' ||
+      project ||
+      /precio|cuanto|informacion|disponibilidad|valor|metros|detalles/.test(t) ||
+      (input.includes('?') && (!c || node === 'N6')))
   ) {
     const best = match(s, l, await io.units().catch(() => []))[0]?.unit;
     const fact =
@@ -460,7 +475,7 @@ export async function turn(s: Estado, l: Lead, input: string, id: string, io: Se
       prompt(s, l, true)
     );
   }
-  if (!c) return prompt(s, l, true);
+  if (!c) return node === 'FICHA' ? '' : prompt(s, l, true);
   let prefix = '';
   switch (node) {
     case 'N1':
@@ -512,8 +527,11 @@ export async function turn(s: Estado, l: Lead, input: string, id: string, io: Se
       s.confirmada = await io.book(s).catch(() => false);
       s.current_node = s.confirmada ? 'CIERRE' : 'HUMANO';
       break;
+    case 'FICHA':
+      s.current_node = c === 1 ? 'FIN' : 'HUMANO';
+      return prompt(s, l);
     case 'CIERRE':
-      s.current_node = 'FIN';
+      s.current_node = c === 1 ? 'FICHA' : 'FIN';
       if (c === 2) return '';
       break;
     case 'R72':
@@ -530,8 +548,7 @@ export async function turn(s: Estado, l: Lead, input: string, id: string, io: Se
       'Te preparo las opciones de ' +
         s.zona +
         ' que encajan con tu anticipo y cuotas para verlas en detalle.';
-    if (node === 'CIERRE')
-      return picks.length ? prefix : 'El asesor te confirma la disponibilidad en la reunión.';
+    if (node === 'CIERRE' && !picks.length) prefix = 'El asesor te confirma la disponibilidad en la reunión.';
     prefix += '\n\n';
   }
   if (s.current_node === 'N5') {
@@ -540,4 +557,181 @@ export async function turn(s: Estado, l: Lead, input: string, id: string, io: Se
     else s.previos.push(...s.horarios_ofrecidos.map((x) => x.start));
   }
   return prefix + prompt(s, l);
+}
+
+export const routes = {
+  N1: ['A2', 'B2'],
+  A2: ['N3', 'N3'],
+  B2: ['N3', 'B2b'],
+  B2b: ['N3', 'N3'],
+  N3: ['N4', 'N3b'],
+  N3b: ['N3c', 'N3c'],
+  N3c: ['N4', 'N4'],
+  N4: ['N5', 'N5'],
+  N5: ['N6', 'N6'],
+  N6: ['Cierre', 'N5 o asesor'],
+  CIERRE: ['Ficha', 'Fin'],
+};
+export type Key = keyof typeof routes;
+export const keys = Object.keys(routes) as Key[];
+export type Nodes = Record<Key, { body: string; a: string; b: string; both?: boolean }>;
+const labels: Partial<Record<Node, string[]>> = {
+  N1: ['Inversión', 'Vivienda'],
+  A2: ['Capitalizar', 'Generar renta'],
+  B2: ['Al entregar', 'Antes'],
+  B2b: ['Entrega cercana', 'Todas en Núñez'],
+  N3: ['Ya lo tengo', 'Armarlo'],
+  N3b: ['Armar el plan', 'Opciones por acá'],
+  N3c: ['Hoy', 'Mañana'],
+  N4: ['Videollamada', 'Presencial'],
+  N6: ['Confirmo', 'Otro horario'],
+  CIERRE: ['Sí, la ficha', 'En la reunión'],
+  FICHA: ['En la reunión', 'Hablar con asesor'],
+  HUMANO: ['Que me escriba', 'Que me llame'],
+  PAUSA: ['A la mañana', 'A la tarde'],
+  R72: ['Sigo buscando', 'Ya no'],
+};
+export function guidedPayload(v?: string) {
+  return v &&
+    /^(N5|[a-z0-9]+)_[12]$/i.test(v) &&
+    (v.split('_')[0] === 'N5' || Object.hasOwn(labels, v.split('_')[0]))
+    ? v
+    : undefined;
+}
+function titles(s: Estado) {
+  return s.current_node === 'N5'
+    ? s.horarios_ofrecidos.map((h) => {
+        const date = new Date(h.start),
+          local = new Date(date.getTime() - 10800000),
+          diff = Math.floor(+local / 86400000) - Math.floor((Date.now() - 10800000) / 86400000);
+        return isNaN(+date)
+          ? h.label
+          : (diff === 0
+              ? 'Hoy'
+              : diff === 1
+                ? 'Mañana'
+                : local.getUTCDate() + '/' + (local.getUTCMonth() + 1)) +
+              ' ' +
+              local.toISOString().slice(11, 16);
+      })
+    : labels[s.current_node] || [];
+}
+function parts(text: string) {
+  const m = text.match(/^([\s\S]+)\n1\. ([^\n]+)\n2\. ([^\n]+)$/);
+  if (
+    !m ||
+    m.slice(1).some((x) => !x.trim() || /(?:^|\n)\s*\d+[.)]\s/.test(x)) ||
+    !norm(m[2]) ||
+    !norm(m[3]) ||
+    norm(m[2]) === norm(m[3])
+  )
+    throw Error('Se requieren texto y dos opciones distintas.');
+  return { body: m[1], a: m[2], b: m[3] };
+}
+function defaults() {
+  const l = {
+    name: '{{full_name}}',
+    tipologia: '{{tipologia}}',
+    anticipo: '{{anticipo}}',
+    cuotas: '{{cuotas}}',
+    email: '{{email}}',
+  };
+  const s = start(l, ['{{pool}}']);
+  s.modalidad = '{{modalidad}}';
+  s.horarios_ofrecidos = ['{{horario1}}', '{{horario2}}'].map((label) => ({
+    label,
+    start: '',
+    end: '',
+    agentId: '',
+    asesor: '{{asesor}}',
+  }));
+  s.elegido = { ...s.horarios_ofrecidos[0], label: '{{horario}}' };
+  return Object.fromEntries(
+    keys.map((current_node) => [
+      current_node,
+      { ...parts(basePrompt({ ...s, current_node }, l)), ...(current_node === 'N1' ? { both: true } : {}) },
+    ]),
+  ) as Nodes;
+}
+export const initialNodes = defaults();
+export function validateNodes(n: Nodes) {
+  for (const k of keys) {
+    const v = n?.[k];
+    if (
+      !v ||
+      [v.body, v.a, v.b].some(
+        (x) =>
+          typeof x !== 'string' ||
+          !x.trim() ||
+          x.length > 800 ||
+          x
+            .replace(
+              /\{\{(full_name|tipologia|anticipo|cuotas|email|pool|modalidad|horario[12]?|asesor)\}\}/g,
+              '',
+            )
+            .match(/[{}]/),
+      ) ||
+      /[\r\n]/.test(v.a + v.b) ||
+      (k === 'N1' && typeof v.both !== 'boolean') ||
+      (k === 'N5' && (!v.a.includes('{{horario1}}') || !v.b.includes('{{horario2}}')))
+    )
+      throw Error('Revisá el texto y las dos opciones de ' + k);
+    const allowed: Partial<Record<Key, string[]>> = {
+      N1: ['full_name', 'tipologia', 'anticipo', 'cuotas', 'pool'],
+      N3: ['anticipo'],
+      N5: ['asesor', 'horario1', 'horario2'],
+      N6: ['asesor', 'horario', 'modalidad', 'email'],
+      CIERRE: ['full_name'],
+    };
+    for (const tag of (v.body + v.a + v.b).matchAll(/\{\{(\w+)\}\}/g))
+      if (!allowed[k]?.includes(tag[1])) throw Error('Variable no disponible en ' + k);
+    parts(v.body + '\n1. ' + v.a + '\n2. ' + v.b);
+  }
+  return n;
+}
+export function prompt(s: Estado, l: Lead, short = false) {
+  const base = basePrompt(s, l, short),
+    k = s.current_node as Key;
+  if (!base || !keys.includes(k) || !s.nodes) return base;
+  const v = validateNodes(s.nodes)[k],
+    d = initialNodes[k],
+    original = parts(base);
+  const vars: Record<string, string | undefined> = {
+    full_name: l.name,
+    tipologia: l.tipologia,
+    anticipo: l.anticipo,
+    cuotas: l.cuotas,
+    email: l.email,
+    pool: new Intl.ListFormat('es-AR').format(
+      [...s.desarrollos_pool].sort(
+        (a, b) => Number(b === 'Alpha Place Libertador') - Number(a === 'Alpha Place Libertador'),
+      ),
+    ),
+    modalidad: s.modalidad,
+    asesor: s.elegido?.asesor || s.horarios_ofrecidos[0]?.asesor,
+    horario: s.elegido?.label,
+    horario1: s.horarios_ofrecidos[0]?.label,
+    horario2: s.horarios_ofrecidos[1]?.label,
+  };
+  function render(f: 'body' | 'a' | 'b') {
+    return v[f] === d[f] ? original[f] : v[f].replace(/\{\{(\w+)\}\}/g, (_, key) => vars[key] || '').trim();
+  }
+  let body = render('body');
+  if (k === 'N1' && !v.both) body = body.replace(' o las dos', '');
+  return body + '\n1. ' + render('a') + '\n2. ' + render('b');
+}
+export function guidedButtons(s: Estado, text: string) {
+  if (s.nodes) validateNodes(s.nodes);
+  if (s.current_node === 'BAJA' && text === basePrompt(s, {})) return [];
+  parts(text);
+  const names = titles(s);
+  if (
+    names.length !== 2 ||
+    names[0] === names[1] ||
+    names.some((n) => !n || n.length > 20) ||
+    text.length > 4096 ||
+    text.includes('{{')
+  )
+    throw Error('Opciones de WhatsApp inválidas.');
+  return names.map((title, i) => ({ title, id: s.current_node + '_' + (i + 1) }));
 }
