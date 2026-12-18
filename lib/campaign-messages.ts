@@ -5,7 +5,7 @@ import { normalizeMiaSearch } from '@/lib/mia-agent-search';
 import type { MiaOpportunity } from '@/lib/mia-opportunities';
 import { getSharedDatabase, releaseSharedDatabase } from '@/lib/database-pool';
 import { campaignIdFromLead } from '@/lib/campaign-message-policy';
-export type CampaignMessage = {id:string; campaign_id:string; campaign_nombre:string; desarrollo:string; imagen_url:string|null; texto:string; activo:boolean; updated_at:string; updated_by:string|null; development_name?:string; development_location?:string};
+export type CampaignMessage = {guiado?:boolean|null; pool_guiado?:string|null; id:string; campaign_id:string; campaign_nombre:string; desarrollo:string; imagen_url:string|null; texto:string; activo:boolean; updated_at:string; updated_by:string|null; development_name?:string; development_location?:string};
 let ready: Promise<void> | undefined;
 export function ensureCampaignMessagesSchema() {
   return ready ||= (async () => { const sql = getSharedDatabase(); try {
@@ -15,6 +15,13 @@ export function ensureCampaignMessagesSchema() {
       imagen_url TEXT, texto TEXT NOT NULL, activo BOOLEAN NOT NULL DEFAULT TRUE,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_by UUID REFERENCES agents(id) ON DELETE SET NULL
     )`;
+    await sql`ALTER TABLE crm_campaign_messages ADD COLUMN IF NOT EXISTS guiado BOOLEAN, ADD COLUMN IF NOT EXISTS pool_guiado TEXT`;
+    await sql`CREATE TABLE IF NOT EXISTS crm_mia_guided (
+      conversation_id UUID PRIMARY KEY REFERENCES crm_whatsapp_conversations(id) ON DELETE CASCADE,
+      lead_id UUID NOT NULL REFERENCES crm_leads(id) ON DELETE CASCADE,
+      state JSONB NOT NULL, due_at TIMESTAMPTZ, pending TEXT, updated_at TIMESTAMPTZ DEFAULT now()
+    )`;
+    await sql`ALTER TABLE crm_mia_guided ENABLE ROW LEVEL SECURITY`;
     await sql`ALTER TABLE crm_campaign_messages ENABLE ROW LEVEL SECURITY`;
     await sql`ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS campaign_id TEXT`;
   } finally { await releaseSharedDatabase(sql); } })().catch(error => { ready = undefined; throw error; });

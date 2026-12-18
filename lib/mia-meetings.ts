@@ -56,7 +56,7 @@ export async function parseMiaMeetingTurn(messages:Message[],state:MeetingState|
 function confirmation(state:MeetingState,c:MeetingConfig){return `Para confirmar: reunión con un agente comercial el ${meetingSummary(state,c)}. ${state.email?'La invitación será para '+state.email+'.':'Usaremos el teléfono de esta conversación.'} ¿Confirmás que la agende?`;}
 async function googleEvent(token:string,id:string){const r=await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events/${id}`,{headers:{Authorization:`Bearer ${token}`},cache:'no-store',signal:AbortSignal.timeout(12000)});if(r.status===404)return null;const e=await r.json();if(!r.ok)throw Error('Calendar recovery unavailable');return e;}
 export async function createMiaGoogleMeeting(token:string,state:MeetingState,c:MeetingConfig){
- const response=await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events?sendUpdates=all'+(state.mode==='google_meet'?'&conferenceDataVersion=1':''),{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},signal:AbortSignal.timeout(20000),body:JSON.stringify({id:state.eventId,summary:`Reunión con un agente comercial · ${state.name}`,description:'Reunión coordinada con Barrera Brokers.'+(state.mode==='phone'?' Llamar al cliente: '+state.phone:''),start:{dateTime:state.selected!.start,timeZone:'America/Argentina/Buenos_Aires'},end:{dateTime:state.selected!.end,timeZone:'America/Argentina/Buenos_Aires'},location:state.mode==='in_person'?c.location:undefined,attendees:[...(state.email?[{email:state.email,displayName:state.name}]:[]),...(state.organizerEmail?[{email:state.organizerEmail,displayName:state.organizerName}]:[])],reminders:{useDefault:false,overrides:[{method:'popup',minutes:60}]},conferenceData:state.mode==='google_meet'?{createRequest:{requestId:state.eventId,conferenceSolutionKey:{type:'hangoutsMeet'}}}:undefined,extendedProperties:{private:{miaBooking:state.id}}})});
+ const response=await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events?sendUpdates=all'+(state.mode==='google_meet'?'&conferenceDataVersion=1':''),{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},signal:AbortSignal.timeout(20000),body:JSON.stringify({id:state.eventId,summary:`Reunión con un agente comercial · ${state.name}`,description:(state.guidedNotes||'Reunión coordinada con Barrera Brokers.')+(state.mode==='phone'?' Llamar al cliente: '+state.phone:''),start:{dateTime:state.selected!.start,timeZone:'America/Argentina/Buenos_Aires'},end:{dateTime:state.selected!.end,timeZone:'America/Argentina/Buenos_Aires'},location:state.mode==='in_person'?c.location:undefined,attendees:[...(state.email?[{email:state.email,displayName:state.name}]:[]),...(state.organizerEmail?[{email:state.organizerEmail,displayName:state.organizerName}]:[])],reminders:{useDefault:false,overrides:[{method:'popup',minutes:60}]},conferenceData:state.mode==='google_meet'?{createRequest:{requestId:state.eventId,conferenceSolutionKey:{type:'hangoutsMeet'}}}:undefined,extendedProperties:{private:{miaBooking:state.id}}})});
  if(response.status===409)return googleEvent(token,state.eventId!);
  const event=await response.json().catch(()=>null);if(!response.ok||!event?.id)throw Error('Calendar creation uncertain');return event;
 }
@@ -64,16 +64,16 @@ function bookedReply(state:MeetingState,c:MeetingConfig,preview=false){return `$
 function bookedClosing(state:MeetingState,c:MeetingConfig){
  return `Listo, queda agendada con ${state.organizerName||'un agente comercial'}. ${state.email?'La invitación a tu email fue solicitada a Google Calendar.':'Un agente comercial te llamará al número de esta conversación.'}\n${meetingSummary(state,c)}.\n¿Querés que te recordemos 1 hora antes por acá?`;
 }
-async function book(conversationId:string,state:MeetingState,version:number,c:MeetingConfig,person:Client,preview:boolean,inboundMessageId?:string){
+async function book(conversationId:string,state:MeetingState,version:number,c:MeetingConfig,person:Client,preview:boolean,inboundMessageId?:string,alreadyClaimed=false){
  if(!state.selected||!state.mode||(state.mode==='phone'?!state.phone:!state.email)||!state.name||!allowedMeetingSlot(state.selected,c))return {reply:'Ese horario ya no está dentro de la disponibilidad. Decime qué otro día te sirve para buscar alternativas.',state};
  let token='';
  const sql=getSharedDatabase();let lease:string|null=null,sendToken:string|null=null;
  try{
-  if(!preview){if(!inboundMessageId)throw Error('Missing booking turn');sendToken=await (person.channel==='instagram'?claimInstagramAiSend:claimWhatsAppAiSend)(conversationId,inboundMessageId);if(!sendToken)return {reply:'La conversación cambió mientras verificaba la agenda. Todavía no confirmé la reunión.',state};}
+  if(!preview&&!alreadyClaimed){if(!inboundMessageId)throw Error('Missing booking turn');sendToken=await (person.channel==='instagram'?claimInstagramAiSend:claimWhatsAppAiSend)(conversationId,inboundMessageId);if(!sendToken)return {reply:'La conversación cambió mientras verificaba la agenda. Todavía no confirmé la reunión.',state};}
   if(!preview){lease=await acquireWorkerLease(sql,'mia-pablo-meeting-calendar');if(!lease)return {reply:'Estoy verificando la agenda del equipo. Todavía no confirmé la cita; reintentamos en un momento.',state};}
   if(state.eventId){c={...c,organizerId:state.organizerId||c.organizerId};token=await miaMeetingCalendar(c);}else{
    const team=await teamCalendars(c,new Date(state.selected.start),new Date(state.selected.end),state.id);
-   const free=team.find(member=>!overlaps(state.selected!,member.busy));
+   const free=team.find(member=>(!state.guidedNotes||member.config.organizerId===state.organizerId)&&!overlaps(state.selected!,member.busy));
    if(!free){state={...state,phase:'offered',selected:undefined,offers:[],confirmationKey:undefined};if(!preview)await save(conversationId,state,version);return {reply:'Ese horario acaba de ocuparse. ¿Preferís que busquemos otra hora ese día o al día siguiente?',state};}
    c=free.config;token=free.token;state={...state,organizerId:c.organizerId,organizerName:free.name,organizerEmail:free.email};
   }
@@ -222,4 +222,57 @@ export async function replyMiaMeeting(conversationId:string,messages:Message[],o
   if(state.phase==='confirm'&&state.confirmationKey===key)return persist(messages.filter(m=>m.direction==='outbound').at(-1)?.content.startsWith('El horario que elegiste')?'Podemos seguir con otra consulta mientras decidís; no agendé nada todavía.':'El horario que elegiste sigue pendiente de tu confirmación. Cuando me confirmes, avanzo con esa misma reunión.');
   state.phase='confirm';state.confirmationKey=key;return persist(confirmation(state,c));
  }catch(error){console.warn('mia-meeting-unavailable',{code:error instanceof Error?error.name:'unknown'});if(!options.preview&&state&&['offered','details','confirm'].includes(state.phase))await save(conversationId,state,version).catch(()=>console.warn('mia-meeting-state-pending'));return {reply:state?.phase==='creating'?'Todavía no pude confirmar el resultado de la reserva. No vuelvas a agendarla; un agente debe verificarla para evitar duplicados.':(messages.filter(m=>m.direction==='outbound').at(-1)?.content==='Un agente comercial puede ayudarte a completar la coordinación. Conservo el horario que propusiste; todavía queda por confirmar.'?'Seguimos con tu propuesta, sin volver a elegir horario. La reunión sigue pendiente de confirmación.':'Un agente comercial puede ayudarte a completar la coordinación. Conservo el horario que propusiste; todavía queda por confirmar.'),state:state||{id:randomUUID(),phase:'offered',offers:[],updatedAt:new Date().toISOString()}};}
+}
+
+import type { Estado, Lead, Oferta } from './mia/flows/guiado-2-opciones';
+
+export async function guidedSlots(s:Estado,now=new Date()):Promise<Oferta[]> {
+ const config=await getMiaMeetingConfig();
+ if(!config)return [];
+ await ensureMiaMeetingSchema();
+ if(s.modalidad==='videollamada')config.duration=20;
+ const team=await teamCalendars(config,now,new Date(+now+8*86400000));
+ return selectGuidedSlots(s,now,team);
+}
+
+export function selectGuidedSlots(s:Estado,now:Date,team:Pick<CalendarChoice,'name'|'config'|'busy'>[]):Oferta[]{
+ const today=argentinaDay(now);
+ const days=Array.from({length:7},(_,i)=>argentinaDay(new Date(+now+i*86400000)));
+ const advisors=team.map(m=>{
+  const excluded=s.previos.map(start=>({start,end:new Date(Date.parse(start)+m.config.duration*60000).toISOString()}));
+  return (date:string)=>proposeMeetingSlots(m.config,[...m.busy,...excluded],{date,weekdays:[],period:'any',time:null},now)
+    .map(x=>({...x,label:slotLabel(x),asesor:m.name,agentId:m.config.organizerId}));
+ });
+ for(const day of s.ofertaDia?[s.ofertaDia]:days){
+  for(const offers of advisors){
+   const choices=offers(day);
+   if(choices.length===2)return choices;
+  }
+ }
+ if(s.ofertaDia===today){
+  s.nota='Hoy ya no hay dos horarios disponibles. ';
+  // Prefer tomorrow and the following day, skipping Sundays and busy dates.
+  for(const offers of advisors){
+   const a=offers(days[1])[0],b=offers(days[2])[0];
+   if(a&&b)return [a,b];
+  }
+  for(const day of days.slice(1,3))for(const offers of advisors){
+   const choices=offers(day);
+   if(choices.length===2)return choices;
+  }
+ }
+ return [];
+}
+
+// Only called inside the WhatsApp send lock, after the explicit N6 confirmation.
+export async function guidedBooking(conversationId:string,s:Estado,l:Lead){
+ const c=await getMiaMeetingConfig(),e=s.elegido;
+ if(!c||!e||!l.email||!l.name||l.email.endsWith('.barrerabrokers.local'))return false;
+ await ensureMiaMeetingSchema();
+ const prior=await session(conversationId);
+ if(prior&&prior.state.phase!=='cancelled')return false;
+ if(s.modalidad==='videollamada')c.duration=20;
+ const guidedNotes=[s.campana_zona,s.uso,l.tipologia,l.anticipo&&'Anticipo '+l.anticipo,l.cuotas&&'Cuotas '+l.cuotas,s.desarrollo_interes,...s.unidades_enviadas.map(u=>u.project+' UF '+u.number)].filter(Boolean).join(' · ');
+ const result=await book(conversationId,{id:randomUUID(),phase:'confirm',selected:{start:e.start,end:e.end},offers:[],organizerId:e.agentId,mode:s.modalidad==='videollamada'?'google_meet':'in_person',name:l.name,email:l.email,guidedNotes,updatedAt:new Date().toISOString()},prior?.version??-1,c,await client(conversationId),false,undefined,true);
+ return result.state.phase==='booked';
 }

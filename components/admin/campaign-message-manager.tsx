@@ -4,7 +4,8 @@ import { supabase } from '@/lib/supabase';
 import { CAMPAIGN_IMAGE_MAX_BYTES,CAMPAIGN_VARIABLES,renderCampaignText } from '@/lib/campaign-message-policy';
 import type { CampaignMessage } from '@/lib/campaign-messages';
 type Catalog={campaignsError?:string;messages:CampaignMessage[];developments:{id:string;name:string}[];campaigns:{id:string;name:string}[]};
-const empty={campaign_id:'',campaign_nombre:'',desarrollo:'',imagen_url:null as string|null,texto:'Hola {{nombre}}, gracias por tu consulta sobre {{desarrollo}}. ¿Querés que te pase disponibilidad y valores actualizados?',activo:true};
+import { poolInicial, zonaActiva, start, prompt as guidedPrompt } from '@/lib/mia/flows/guiado-2-opciones';
+const empty={guiado:null as boolean|null,pool_guiado:poolInicial.join('|'),campaign_id:'',campaign_nombre:'',desarrollo:'',imagen_url:null as string|null,texto:'Hola {{nombre}}, gracias por tu consulta sobre {{desarrollo}}. ¿Querés que te pase disponibilidad y valores actualizados?',activo:true};
 async function api(url:string,init?:RequestInit){const response=await fetch(url,init);const data=await response.json();if(!response.ok)throw new Error(data.error||'No se pudo completar la operación.');return data;}
 export function CampaignMessageManager(){
  const [catalog,setCatalog]=useState<Catalog>({messages:[],developments:[],campaigns:[]}),[draft,setDraft]=useState(empty),[id,setId]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[notice,setNotice]=useState('');
@@ -22,7 +23,7 @@ export function CampaignMessageManager(){
    const result=await api('/api/marketing/mensajes/upload',request({action:'complete',imagen_url:auth.imagen_url}));patch({imagen_url:result.imagen_url});setNotice('Imagen verificada. Guardá el mensaje para aplicarla.');
   }catch(e){setNotice(e instanceof Error?e.message:'No se pudo subir.');}finally{setBusy(false);if(input.current)input.current.value='';}
  }
- async function save(event:React.FormEvent){event.preventDefault();setBusy(true);setNotice('Guardando…');
+ async function save(event:React.FormEvent){event.preventDefault();if(draft.guiado!==false&&!draft.pool_guiado){setNotice('Elegí al menos un desarrollo.');return;}setBusy(true);setNotice('Guardando…');
   try {const saved=await api('/api/marketing/mensajes'+(id?'/'+id:''),{...request(draft),method:id?'PUT':'POST'});setId(saved.id);await load();setNotice('Cambios guardados. Se aplicarán a las próximas consultas por esta campaña o desarrollo.');}
   catch(e){setNotice(e instanceof Error?e.message:'No se pudo guardar.');}finally{setBusy(false);}
  }
@@ -32,17 +33,18 @@ export function CampaignMessageManager(){
   try {await api('/api/marketing/mensajes/'+deletingId,{method:'DELETE'});setCatalog(old=>({...old,messages:old.messages.filter(m=>m.id!==deletingId)}));setId('');setDraft({...empty});setNotice('Mensaje eliminado. MIA dejará de usar esta configuración. Los mensajes ya enviados se conservan.');}
   catch(e){setNotice(e instanceof Error?e.message:'No se pudo eliminar.');}finally{setBusy(false);}
  }
- const preview=renderCampaignText(draft.texto,{nombre:'Juanjo Liprandi',desarrollo:catalog.developments.find(d=>d.id===draft.desarrollo)?.name||'Desarrollo',barrio:'Barrio del formulario',tipologia:'Dos Ambientes',plazo:'1–2 meses'});
+ const example={name:'Juanjo Liprandi',tipologia:'2 ambientes',anticipo:'50.000',cuotas:'2.000'};
+ const preview=zonaActiva([draft.campaign_nombre],draft.guiado)?guidedPrompt(start(example,draft.pool_guiado.split('|')),example):renderCampaignText(draft.texto,{nombre:'Juanjo Liprandi',desarrollo:catalog.developments.find(d=>d.id===draft.desarrollo)?.name||'Desarrollo',barrio:'Barrio del formulario',tipologia:'Dos Ambientes',plazo:'1–2 meses'});
  const count=Array.from(preview).length;
  return <section className="mb-6 rounded-lg border border-ink/15 bg-white p-4 sm:p-6" aria-labelledby="campaign-message-title">
   <h2 id="campaign-message-title" className="text-xl font-semibold">Mensajes de MIA por campaña</h2>
-  <p className="mt-1 text-sm text-ink/65">MIA envía la imagen y su pie de foto al consultar por esta campaña o desarrollo, también en conversaciones existentes. Sin imagen o en pausa, continúa con su respuesta habitual.</p>
+  <p className="mt-1 text-sm text-ink/65">El flujo guiado usa la imagen al iniciar la conversación. Para contactar por formulario sin un mensaje previo de WhatsApp hace falta una plantilla multimedia aprobada por Meta.</p>
   <p role="status" aria-live="polite" className="my-3 text-sm">{loading?'Cargando campañas…':notice}</p>
-  <label className="block text-sm font-medium">Mensaje guardado<select disabled={busy||loading} value={id} onChange={e=>{const item=catalog.messages.find(m=>m.id===e.target.value);setId(e.target.value);setDraft(item?{campaign_id:item.campaign_id,campaign_nombre:item.campaign_nombre,desarrollo:item.desarrollo,imagen_url:item.imagen_url,texto:item.texto,activo:item.activo}:{...empty});setNotice(item?'Editando '+item.campaign_nombre+'. Guardá los cambios al terminar.':'');}} className="mt-1 block w-full rounded border p-2"><option value="">Crear mensaje de campaña</option>{catalog.messages.map(m=><option key={m.id} value={m.id}>{m.campaign_nombre} · {m.activo?'Activo':'Pausado'}</option>)}</select></label>
+  <label className="block text-sm font-medium">Mensaje guardado<select disabled={busy||loading} value={id} onChange={e=>{const item=catalog.messages.find(m=>m.id===e.target.value);setId(e.target.value);setDraft(item?{guiado:item.guiado??null,pool_guiado:item.pool_guiado||poolInicial.join("|"),campaign_id:item.campaign_id,campaign_nombre:item.campaign_nombre,desarrollo:item.desarrollo,imagen_url:item.imagen_url,texto:item.texto,activo:item.activo}:{...empty});setNotice(item?'Editando '+item.campaign_nombre+'. Guardá los cambios al terminar.':'');}} className="mt-1 block w-full rounded border p-2"><option value="">Crear mensaje de campaña</option>{catalog.messages.map(m=><option key={m.id} value={m.id}>{m.campaign_nombre} · {m.activo?'Activo':'Pausado'}</option>)}</select></label>
   <form onInvalidCapture={e=>{const field=e.target as unknown as HTMLInputElement;field.setAttribute('aria-invalid','true');setNotice('Completá los campos requeridos antes de guardar.');}} onBlurCapture={e=>{const field=e.target as unknown as HTMLInputElement;if(field.validity)field.setAttribute('aria-invalid',String(!field.validity.valid));}} onSubmit={save} className="mt-4 grid gap-6 lg:grid-cols-2">
    <fieldset disabled={busy||loading} className="min-w-0 space-y-4">
     <legend className="sr-only">Configuración del mensaje</legend>
-    <label className="block text-sm font-medium">Campaña activa<select required aria-invalid={false} value={draft.campaign_id} onChange={e=>{const campaign=catalog.campaigns.find(c=>c.id===e.target.value);patch({campaign_id:e.target.value,...(campaign?{campaign_nombre:campaign.name}:{})});}} className="mt-1 block w-full rounded border p-2">
+    <label className="block text-sm font-medium">Campaña activa<select required aria-invalid={false} value={draft.campaign_id} onChange={e=>{const campaign=catalog.campaigns.find(c=>c.id===e.target.value);patch({guiado:null,pool_guiado:poolInicial.join("|"),campaign_id:e.target.value,...(campaign?{campaign_nombre:campaign.name}:{})});}} className="mt-1 block w-full rounded border p-2">
      <option value="">Seleccionar campaña activa</option>
      {draft.campaign_id&&!catalog.campaigns.some(c=>c.id===draft.campaign_id)&&<option disabled value={draft.campaign_id}>Campaña guardada no activa o no verificada · {draft.campaign_id}</option>}
      {catalog.campaigns.map(c=><option key={c.id} value={c.id}>{c.name} · {c.id}</option>)}
@@ -55,6 +57,15 @@ export function CampaignMessageManager(){
      <p className="mt-2 text-xs text-ink/65">Arrastrá una imagen aquí o elegí un archivo para subir o reemplazar.</p>
      {draft.imagen_url&&<button type="button" onClick={()=>{patch({imagen_url:null});setNotice('Imagen quitada del borrador. Guardá para aplicar el cambio.');}} className="mt-2 rounded border px-3 py-2 text-sm">Borrar imagen</button>}
     </div>
+    <label className="block text-sm font-medium">Flujo de WhatsApp
+      <select className="mt-1 block w-full rounded border p-2" value={String(draft.guiado)} onChange={e=>patch({guiado:e.target.value==="null"?null:e.target.value==="true"})}>
+        <option value="null">Automático por campaña o formulario</option><option value="true">Núñez / Libertador · dos opciones</option><option value="false">Mensaje habitual</option>
+      </select>
+    </label>
+    {draft.guiado!==false && <fieldset className="rounded border p-3 text-sm"><legend>Desarrollos del flujo guiado</legend>
+      <p>{zonaActiva([draft.campaign_nombre],draft.guiado)?"MIA usa la imagen y el guion de dos opciones.":"Se aplica si el formulario menciona Núñez o Libertador."} El texto habitual queda como alternativa para otros flujos.</p>
+      <div className="mt-2 max-h-44 overflow-auto">{catalog.developments.map(d=><label className="block py-1" key={d.id}><input type="checkbox" checked={draft.pool_guiado.split('|').includes(d.name)} onChange={e=>{const names=new Set(draft.pool_guiado.split('|').filter(Boolean));if(e.target.checked)names.add(d.name);else names.delete(d.name);patch({pool_guiado:[...names].join('|')})}}/> {d.name}</label>)}</div>
+    </fieldset>}
     <label className="block text-sm font-medium">Texto<textarea required aria-invalid={false} rows={7} maxLength={8000} value={draft.texto} onChange={e=>patch({texto:e.target.value})} aria-describedby="campaign-variable-help" className="mt-1 block w-full rounded border p-2"/></label>
     <p id="campaign-variable-help" className="text-xs text-ink/65">Variables: {CAMPAIGN_VARIABLES.map(v=>'{{'+v+'}}').join(' · ')}. Los valores que falten quedan vacíos.</p>
     <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.activo} onChange={e=>patch({activo:e.target.checked})}/>{draft.activo?'Activo':'Pausado'}</label>

@@ -20,7 +20,7 @@ import { claimWhatsAppHumanSend, releaseWhatsAppSend } from './whatsapp-turn-loc
 import { getMiaAccess, miaAccessAllows } from './mia-access';
 import { hasMiaValues } from './whatsapp-mia-safety';
 
-async function channelCredentials(){
+export async function channelCredentials(){
  const saved=await getWhatsAppChannelCredentials();
  let waba=process.env.WHATSAPP_WABA_ID||process.env.WHATSAPP_BUSINESS_ACCOUNT_ID||saved?.wabaId;
  if(!waba){const sql=miaSalesDb();try{const [row]=await sql`SELECT value FROM crm_whatsapp_agent_settings WHERE key='mia-sales-waba-v1'`;const data=row?JSON.parse(row.value):null;if(data?.phoneNumberId===firstContactWhatsAppPhoneId()&&/^\d+$/.test(data.wabaId))waba=data.wabaId;}finally{await sql.end();}}
@@ -154,7 +154,12 @@ export async function processMiaSalesPilot(options:{leadIds?:string[]}={}){
    for(const b of bookings)await notifyMiaSales(sql,e.lead_id,'booking:'+b.id,'MIA: reunión reservada','Horario registrado: '+new Date(b.starts_at).toLocaleString('es-AR',{timeZone:'America/Argentina/Buenos_Aires'}));
   }
   const jobs=await sql`SELECT j.* FROM crm_mia_sales_jobs j JOIN crm_mia_sales_enrollments e ON e.lead_id=j.lead_id WHERE j.run_id=${config.run_id} AND e.state='working' AND (NOT ${config.automatic_assignments===true} OR e.analysis->>'action'='contact' OR (j.kind='reply' AND e.analysis->>'action'='wait')) AND j.state IN('pending','blocked') AND j.due_at<=NOW() AND (j.kind<>'followup' OR ${miaSundayDispatchOpen()}) AND (${leadIds===null} OR j.lead_id=ANY(${leadIds||[]}::uuid[])) AND (${miaSalesHours()} OR (${config.automatic_assignments===true} AND j.kind IN('opening','followup','reply'))) ORDER BY (j.kind='reply') DESC,j.due_at LIMIT ${leadIds?leadIds.length*2:miaSundayDispatchOpen()?100:3}`;
+  const [guidedSchema]=await sql`SELECT to_regclass('public.crm_mia_guided') IS NOT NULL ready`;
   for(const job of jobs){
+   if(guidedSchema.ready&&job.channel!=='email'){
+    const [guided]=await sql`SELECT 1 FROM crm_mia_guided WHERE lead_id=${job.lead_id}`;
+    if(guided)continue;
+   }
    const [e]=await sql`SELECT * FROM crm_mia_sales_enrollments WHERE lead_id=${job.lead_id}`;
    if(job.kind==='followup'){
     if(!miaSundayDispatchOpen())continue;

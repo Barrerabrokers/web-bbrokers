@@ -8,6 +8,10 @@ import { WhatsAppImageRejectedError } from '@/lib/whatsapp-send';
 import { sendWhatsAppCampaignImage,sendWhatsAppText,saveWhatsAppMessage,type WhatsAppConversation } from '@/lib/whatsapp-inbox';
 /** Caller must hold claimWhatsAppAiSend; campaign inquiries are allowed in active existing chats. */
 export async function deliverMiaReply(conversation:WhatsAppConversation,reply:string) {
+ if(reply.startsWith('__mia_guided_v1__:')){
+  const {deliverGuided,GUIDED_TURN}=await import('./mia/flows/runtime');
+  return deliverGuided(conversation.id,reply.slice(GUIDED_TURN.length));
+ }
  const buttons=miaOpeningButtons(reply);
  let opening:Awaited<ReturnType<typeof getOpeningCampaign>>=null;
  if(!/^(WeSurf Recoleta · UF |No tengo la disponibilidad actualizada de WeSurf|¿Con cuántas personas venís|¡Gracias por confirmar!|Gracias por avisarnos\.)/.test(reply)&&!/un agente comercial va a continuar|venías hablando|mantenemos la pausa/.test(reply))try {opening=await getInquiryCampaign(conversation.id);}catch(error){console.error('mia-campaign-inquiry-lookup-failed',{conversation_id:conversation.id});}

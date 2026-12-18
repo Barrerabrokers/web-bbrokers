@@ -64,6 +64,11 @@ export async function generateMiaResetReply(conversationId: string, messages: Me
     history=messages.filter(m=>!['cleared','failed','error'].includes(m.status)).map(m=>m.status==='historical'?{...m,status:'recovered'}:m);
   }
   if (sandbox || publicMode) {
+    if(!resume&&last.id){
+      const {guidedRoute}=await import('./mia/flows/runtime');
+      const route=await guidedRoute(conversationId,last.id);
+      if(route)return route;
+    }
     const trial = await getMiaTrialConfig();
     const guidance = await getMiaGuidance();
     if (trial.enabled) {

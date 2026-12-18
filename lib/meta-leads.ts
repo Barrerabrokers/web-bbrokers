@@ -529,6 +529,10 @@ export async function importMetaLeadgenId(
   });
   if (activityResult?.error) throw new Error("El contacto se guardó, pero falta registrar su consulta de Meta. Se reintentará sin duplicarlo.");
 
+  if(result.created&&auditAgentId){
+    try{await (await import('./mia/flows/runtime')).openGuidedForm(result.lead.id,lead.id,auditAgentId,lead.created_time)}
+    catch{console.warn('mia-guided-opening-review',result.lead.id)}
+  }
   return {
     created: result.created,
     leadId: result.lead.id,
