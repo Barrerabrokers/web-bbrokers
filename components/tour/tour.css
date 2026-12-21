@@ -1,0 +1,110 @@
+.bb-sphere {
+  position: relative;
+  height: 100%;
+  width: 100%;
+  background: #161513;
+  color: white;
+  isolation: isolate;
+}
+.bb-sphere .psv-navbar {
+  background: rgba(20, 18, 16, 0.9);
+  justify-content: center;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.bb-sphere .psv-gallery {
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.75));
+  margin-bottom: env(safe-area-inset-bottom);
+}
+.bb-sphere .psv-gallery-item {
+  border-radius: 9px;
+}
+.bb-sphere .psv-gallery-item--active {
+  outline: 2px solid #ead9bf;
+}
+.bb-sphere .bb-arrow,
+.bb-sphere .bb-pin {
+  display: grid;
+  place-content: center;
+  color: white;
+  background: rgba(35, 30, 26, 0.78);
+  border: 2px solid white;
+  border-radius: 50%;
+  font-size: 24px;
+  box-shadow: 0 2px 14px #0006;
+}
+.bb-pin {
+  width: 34px;
+  height: 34px;
+  pointer-events: none;
+}
+.bb-arrow::after {
+  content: attr(aria-label);
+  position: absolute;
+  bottom: 54px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 42vw;
+  border-radius: 7px;
+  background: #161513eb;
+  color: white;
+  padding: 6px 12px;
+  font-size: 14px;
+  opacity: 0;
+  pointer-events: none;
+}
+.bb-arrow:hover::after,
+.bb-arrow:focus::after {
+  opacity: 1;
+}
+.bb-scene {
+  position: absolute;
+  z-index: 10;
+  top: max(18px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 48%;
+  text-align: center;
+  pointer-events: none;
+  background: #171411bd;
+  padding: 8px 15px;
+  border-radius: 24px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+@media (hover: none) {
+  .bb-arrow::after {
+    opacity: 1;
+  }
+}
+@media (max-width: 600px), (max-height: 480px) {
+  .bb-sphere .psv-gallery {
+    --psv-gallery-breakpoint: 0px;
+    height: 94px;
+  }
+  .bb-scene {
+    font-size: 13px;
+    padding: 7px 10px;
+  }
+}
+@container psv-container (max-width:500px) {
+  .bb-sphere .psv-gallery {
+    top: auto;
+    height: 102px;
+    --psv-gallery-breakpoint: 0px;
+  }
+  .bb-sphere .psv-gallery-container {
+    height: 100%;
+    padding: 10px;
+    flex-wrap: nowrap;
+    margin: 0;
+    overflow: auto hidden;
+  }
+  .bb-sphere .psv-gallery-item {
+    width: 125px !important;
+    margin-bottom: 0;
+  }
+  .bb-sphere .psv-gallery .psv-panel-close-button {
+    display: none;
+  }
+}

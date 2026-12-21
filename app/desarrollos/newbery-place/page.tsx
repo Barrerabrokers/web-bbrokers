@@ -1,4 +1,8 @@
-import Link from 'next/link';
+import { tourLink } from '@/lib/development-tour';
+import { readTour } from '@/lib/development-tour-db';
+import { TourActions } from '@/components/tour/actions';
+export const dynamic = 'force-dynamic';
+
 import { Header } from '@/components/layout/header';
 import { Footer } from '@/components/layout/footer';
 import { absoluteUrl } from '@/lib/seo';
@@ -10,7 +14,8 @@ export const metadata = {
     images: [absoluteUrl('/tours/newbery-place/newbery-place.jpg')],
   },
 };
-export default function Newbery() {
+export default async function Newbery() {
+  const record = await readTour('newbery-place');
   return (
     <>
       <Header />
@@ -28,12 +33,9 @@ export default function Newbery() {
             <p className="my-6">
               Explorá los interiores, la piscina, el gimnasio y el salón de usos múltiples.
             </p>
-            <Link
-              className="inline-flex rounded-full bg-[#27221d] px-7 py-4 text-white"
-              href="/desarrollos/newbery-place/tour"
-            >
-              Tour virtual ↗
-            </Link>
+            {record && (
+              <TourActions share={false} link={tourLink(record.tour, 'newbery-place')} name={record.name} />
+            )}
           </div>
         </div>
       </main>

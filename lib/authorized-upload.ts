@@ -4,7 +4,8 @@ import { optimizeUploadFile } from "@/lib/upload-optimize";
 // Large files still go directly to Storage, using an authorized, path-bound token.
 export async function uploadPublicFile(path:string,file:File,options:{contentType?:string;cacheControl?:string;upsert?:boolean;sessionId?:string}={}) {
   try {
-    file = await optimizeUploadFile(file);
+    // Tour images and their thumbnails are prepared at their exact dimensions.
+    if (!path.startsWith('tours/')) file = await optimizeUploadFile(file);
     const extension = file.name.split(".").pop();
     if (extension) path = path.replace(/\.[^.]+$/, `.${extension}`);
     const response=await fetch('/api/upload/authorize',{method:'POST',headers:{'Content-Type':'application/json'},

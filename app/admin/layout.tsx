@@ -13,5 +13,6 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     const destination = loginDestination((await headers()).get("x-admin-destination"));
     redirect(`/login?from=${encodeURIComponent(destination)}`);
   }
+  if (/^\/admin\/desarrollos\/[^/]+\/tour\/?$/.test((await headers()).get("x-public-path") || "")) return children;
   return <AdminShell session={session}>{children}</AdminShell>;
 }
