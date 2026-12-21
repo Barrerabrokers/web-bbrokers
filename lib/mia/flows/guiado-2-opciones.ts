@@ -735,3 +735,16 @@ export function guidedButtons(s: Estado, text: string) {
     throw Error('Opciones de WhatsApp inválidas.');
   return names.map((title, i) => ({ title, id: s.current_node + '_' + (i + 1) }));
 }
+
+// Presentation only. The dialogue engine still receives the original node and choice.
+export function guidedChoiceText(content: string, previousPrompt?: string) {
+  const answer = content.trim();
+  const payload = guidedPayload(answer);
+  if (!payload && !/^[12]$/.test(answer)) return content;
+  const choice = Number(answer.slice(-1));
+  const options = previousPrompt?.trim().match(/\n1\. ([^\r\n]+)\r?\n2\. ([^\r\n]+)$/);
+  if (options?.[choice]?.trim()) return options[choice].trim();
+  if (!payload) return content;
+  const node = payload.split('_')[0] as Node;
+  return labels[node]?.[choice - 1] ?? 'Horario ' + choice;
+}

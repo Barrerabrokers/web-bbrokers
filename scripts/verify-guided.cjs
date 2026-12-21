@@ -539,3 +539,15 @@ test('plantilla N1 exige ambas respuestas rápidas en orden', () => {
   assert(!matchesReplies([{ type: 'BUTTONS', buttons: quick.slice(1) }], buttons));
   assert(matchesReplies([{ type: 'BUTTONS', buttons: quick }], buttons));
 });
+test('CRM presenta la elección histórica sin modificar el payload de MIA', () => {
+  const {guidedChoiceText}=require('../lib/mia/flows/guiado-2-opciones.ts');
+  assert.equal(guidedChoiceText('N1_1'),'Inversión');
+  assert.equal(guidedChoiceText('N1_2'),'Vivienda');
+  assert.equal(guidedChoiceText('B2_1', '¿Cómo lo pensás?\n1. Mudarte cuando se entregue\n2. Necesitás algo para antes'),'Mudarte cuando se entregue');
+  const horarios='Horarios\n1. Hoy 16:30\n2. Mañana 11:00';
+  assert.equal(guidedChoiceText('N5_2',horarios),'Mañana 11:00');
+  assert.equal(guidedChoiceText('1',horarios),'Hoy 16:30');
+  assert.equal(guidedChoiceText('2'),'2');
+  assert.equal(guidedChoiceText('Unidad N1_2'),'Unidad N1_2');
+  assert.equal(guidedPayload('N1_2'),'N1_2');
+});
