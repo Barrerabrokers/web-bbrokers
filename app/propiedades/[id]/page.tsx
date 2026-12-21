@@ -273,7 +273,7 @@ export default async function PropertyDetailPage({
                   <a href="#consulta" className="btn-primary w-full">
                     Consultar
                   </a>
-                  {(property.category === "usados" || property.category === "pozo") && <ResaleSheet property={property} pageUrl={pageUrl} />}
+                  {(property.category === "usados" || property.category === "pozo") && <ResaleSheet staff={staff} property={property} pageUrl={pageUrl} />}
                 </div>
               </aside>
             </div>

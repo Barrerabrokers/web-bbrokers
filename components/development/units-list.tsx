@@ -401,7 +401,7 @@ export function UnitsList({
           features={sharedValues?.id === activeUnit.id && sharedValues.features?.length ? sharedValues.features : activeFeatures || []} imageIndex={activeImageIndex}
           onImageChange={setActiveImageIndex} comments={shareComments} onCommentsChange={setShareComments}
           whatsAppHref={getWhatsAppShareHref(activeUnit)}
-          mailHref={buildMailto(getMailShareContent(activeUnit).subject, getMailShareContent(activeUnit).body)} onClose={closeUnit} />
+          mailHref={canSeePrices && developmentSlug ? `/admin/crm/correo/propiedad/${developmentSlug}?unidad=${encodeURIComponent(activeUnit.id)}#nota=${encodeURIComponent(shareComments)}` : buildMailto(getMailShareContent(activeUnit).subject, getMailShareContent(activeUnit).body)} onClose={closeUnit} />
       )}
     </>
   );

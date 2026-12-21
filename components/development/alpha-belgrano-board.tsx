@@ -71,7 +71,7 @@ export function AlphaBelgranoBoard({ catalog, canSeePrices, passes }: { passes: 
   function shareActions(unit: AlphaUnitView) {
     return <div className={styles.actions}>
       <a className={styles.whatsapp} href={`https://wa.me/?text=${encodeURIComponent(message(unit))}`} target="_blank" rel="noopener noreferrer"><MessageCircle size={18} aria-hidden="true" />WhatsApp</a>
-      <a href={`mailto:?subject=${encodeURIComponent(`Alpha Place Belgrano · Unidad ${unit.number}`)}&body=${encodeURIComponent(message(unit))}`}><Mail size={18} aria-hidden="true" />Mail</a>
+      <a href={canSeePrices ? `/admin/crm/correo/propiedad/alpha-place-belgrano?unidad=${encodeURIComponent(unit.number)}` : `mailto:?subject=${encodeURIComponent(`Alpha Place Belgrano · Unidad ${unit.number}`)}&body=${encodeURIComponent(message(unit))}`}><Mail size={18} aria-hidden="true" />Mail</a>
       <button type="button" onClick={() => copy(unit)} aria-label={`Copiar ficha de unidad ${unit.number}`}><Copy size={18} aria-hidden="true" />Copiar ficha</button>
     </div>;
   }

@@ -5,7 +5,7 @@ import type { Property } from "@/types";
 import { resaleFacts } from "@/lib/resale-facts";
 import { UnitSheet } from "@/components/development/unit-sheet";
 
-export function ResaleSheet({ property, pageUrl }: { property: Property; pageUrl: string }) {
+export function ResaleSheet({ property, pageUrl, staff }: { property: Property; pageUrl: string;staff:boolean }) {
   const [open, setOpen] = useState(false);
   useEffect(() => { if (window.location.hash === "#ficha") setOpen(true); }, []);
   const [index, setIndex] = useState(0);
@@ -27,7 +27,7 @@ export function ResaleSheet({ property, pageUrl }: { property: Property; pageUrl
       developmentLocation={property.address} features={property.features} canSeePrices={property.price > 0}
       imageIndex={index} onImageChange={setIndex} comments={comments} onCommentsChange={setComments}
       whatsAppHref={`https://wa.me/?text=${message}`}
-      mailHref={`mailto:?subject=${encodeURIComponent(property.title)}&body=${message}`}
+      mailHref={staff ? `/admin/crm/correo/propiedad/${property.id}#nota=${encodeURIComponent(comments)}` : `mailto:?subject=${encodeURIComponent(property.title)}&body=${message}`}
       onClose={() => setOpen(false)}
     />}
   </>;
