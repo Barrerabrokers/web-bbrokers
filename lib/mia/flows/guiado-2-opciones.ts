@@ -16,6 +16,9 @@ export type Lead = {
   cuotas?: string;
   plazo?: string;
   project?: string;
+  obra?: string;
+  entrega?: string;
+  cantidad?: string;
 };
 export type Oferta = { start: string; end: string; asesor: string; agentId: string; label: string };
 export type Unidad = {
@@ -689,10 +692,23 @@ export function validateNodes(n: Nodes) {
   }
   return n;
 }
+function withForm(body: string, s: Estado, l: Lead) {
+  if (s.current_node !== 'N1') return body;
+  const extra = [l.project && !/^(sí|si|no)(?=\W|$)/i.test(l.project) ? l.project : undefined, l.tipologia,
+    l.obra && 'un proyecto ' + l.obra + (l.entrega ? ' con entrega a ' + l.entrega : ''),
+    l.anticipo && 'anticipo de ' + l.anticipo,
+    l.cuotas && (l.cantidad ? l.cantidad + ' ' : '') + 'cuotas de ' + l.cuotas]
+    .filter((v): v is string => !!v && !norm(body).includes(norm(v)));
+  if (!extra.length) return body;
+  const index = body.lastIndexOf('\n\n');
+  const summary = 'Según tu formulario, buscás ' + extra.join(' · ') + '.';
+  return index < 0 ? summary + '\n\n' + body : body.slice(0,index) + '\n\n' + summary + body.slice(index);
+}
 export function prompt(s: Estado, l: Lead, short = false) {
   const base = basePrompt(s, l, short),
     k = s.current_node as Key;
-  if (!base || !keys.includes(k) || !s.nodes) return base;
+  if (!base || !keys.includes(k)) return base;
+  if (!s.nodes) return short ? base : withForm(base,s,l);
   const v = validateNodes(s.nodes)[k],
     d = initialNodes[k],
     original = parts(base);
@@ -717,6 +733,16 @@ export function prompt(s: Estado, l: Lead, short = false) {
     return v[f] === d[f] ? original[f] : v[f].replace(/\{\{(\w+)\}\}/g, (_, key) => vars[key] || '').trim();
   }
   let body = render('body');
+  if (k === 'N1' && !short) {
+    const incomplete = [...v.body.matchAll(/\{\{(tipologia|anticipo|cuotas|full_name)\}\}/g)].some(m => !vars[m[1]]);
+    if (incomplete && v.body !== d.body) {
+      const greeting = 'Hola' + (l.name ? ' ' + l.name : '') + ', soy MIA de Barrera Brokers. Gracias por contactarnos.';
+      const options = vars.pool ? ' Tenemos opciones en ' + vars.pool + '.' : '';
+      body = greeting + options + '\n\n' + v.body.split('\n\n').at(-1)!.replace(/\{\{(\w+)\}\}/g, (_, key) => vars[key] || '');
+      if (v.body.split('\n\n').at(-1)!.includes('{{')) body = greeting + options + '\n\n¿Para qué buscabas este tipo de unidad?';
+    }
+    body = withForm(body, s, l);
+  }
   if (k === 'N1' && !v.both) body = body.replace(' o las dos', '');
   return body + '\n1. ' + render('a') + '\n2. ' + render('b');
 }

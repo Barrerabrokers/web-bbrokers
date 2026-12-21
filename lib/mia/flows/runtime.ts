@@ -167,6 +167,16 @@ export async function deliverGuided(id: string, messageId: string, scheduled = f
     if (!r.guided?.confirmada && /^(reuni[oó]n|no contactar|vendido|perdido)$/i.test(r.status)) return;
     const lead = profile(r),
       s: Estado = r.guided || start(lead, r.pool_guiado?.split('|'));
+    // A single configured project identifies the campaign, not a customer selection.
+    if (!r.guided && r.pool_guiado && s.desarrollos_pool.length === 1) {
+      const project = s.desarrollos_pool[0].trim();
+      if (project) await sql`UPDATE crm_leads SET
+        meta_properties=coalesce(meta_properties,'{}'::jsonb) || jsonb_build_object('desarrollo_campana',${project}::text),
+        development_name_text=CASE WHEN development_id IS NULL AND
+          (coalesce(trim(development_name_text),'')='' OR lower(trim(development_name_text)) IN ('sí, busco en pozo','si, busco en pozo'))
+          THEN ${project} ELSE development_name_text END
+        WHERE id=${r.id}`;
+    }
     if (!s.nodes && r.nodos) s.nodes = validateNodes(JSON.parse(r.nodos));
     if (s.lastId === messageId || ['FIN', 'BAJA', 'HUMANO'].includes(s.current_node)) return;
     let text: string;

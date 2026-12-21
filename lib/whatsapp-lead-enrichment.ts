@@ -1,4 +1,4 @@
-import { extractWhatsAppForm, extractAdditionalWhatsAppFields } from "./whatsapp-form-context";
+import { commercialAnswers, extractWhatsAppForm, extractAdditionalWhatsAppFields } from "./whatsapp-form-context";
 import { phoneIdentity } from "./whatsapp-contact-identity";
 import { splitInternationalPhone } from "./phone-countries";
 
@@ -11,6 +11,9 @@ export function whatsAppLeadPatch(lead: Record<string, any>, content: string, me
   const form = extractWhatsAppForm(content);
   const props: Record<string, any> = { ...(lead.meta_properties || {}) };
   const fields = { ...extractAdditionalWhatsAppFields(content), ...Object.fromEntries(Object.entries(form).map(([key, value]) => [fieldNames[key] || key, value])) };
+  const answers = commercialAnswers(fields);
+  Object.assign(fields, answers);
+  Object.assign(props, answers);
   if (!Object.keys(fields).length) return null;
   let submissions: any[] = [];
   try { const parsed = JSON.parse(props.whatsapp_form_submissions || "[]"); if (Array.isArray(parsed)) submissions = parsed; } catch {}
@@ -62,7 +65,7 @@ export async function persistLeadWhatsAppForm(tx: any, leadId: string, content: 
       delete patch.email;
     }
   }
-  const project = extractWhatsAppForm(content).project;
+  const project = extractWhatsAppForm(content).project || commercialAnswers(extractAdditionalWhatsAppFields(content)).desarrollo;
   if (!lead.development_id && project) {
     const developments = await tx`SELECT id,name FROM developments WHERE lower(btrim(name))=${project.trim().toLowerCase()} LIMIT 2`;
     if (developments.length === 1) { patch.development_id = developments[0].id; patch.development_name_text = developments[0].name; }

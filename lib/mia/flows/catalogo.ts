@@ -1,3 +1,4 @@
+import { commercialAnswers } from '../../whatsapp-form-context';
 import { getDevelopmentOptions, getDevelopmentById } from '../../developments-db';
 import { getAlphaBelgranoCatalog } from '../../alpha-belgrano-source';
 import { ALPHA_BELGRANO_SLUG, alphaPlan } from '../../alpha-belgrano-catalog';
@@ -15,32 +16,40 @@ export function profile(lead: Record<string, any>): Lead {
         fields[norm(k.replace(/^meta_field_/, ''))] = v.replaceAll('_', ' ').trim();
   }
   add(Object.fromEntries(Object.entries(p).filter(([k]) => k.startsWith('meta_field_'))));
-  for (const k of ['meta_form_submissions', 'whatsapp_form_submissions']) {
+  const submissions = [];
+  for (const k of ['meta_submissions','meta_form_submissions', 'whatsapp_form_submissions']) {
     try {
       const rows = typeof p[k] === 'string' ? JSON.parse(p[k]) : p[k];
-      if (Array.isArray(rows))
-        for (const row of rows) {
+      if (Array.isArray(rows)) submissions.push(...rows);
+    } catch {}
+  }
+  submissions.sort((a,b) => String(a.createdTime || '').localeCompare(String(b.createdTime || '')));
+  const answers = commercialAnswers(fields);
+  for (const row of submissions) {
+          Object.assign(answers, commercialAnswers(row.fields || {}));
           add(row.fields || {});
           add(
             Object.fromEntries(
               String(row.rawText || '')
-                .split('\n')
+                .split('\n[Origen del anuncio]')[0].split('\n')
                 .filter((line) => line.includes(':'))
                 .map((line) => line.split(/:(.*)/).slice(0, 2)),
             ),
           );
-        }
-    } catch {}
   }
+  const data = {...commercialAnswers(fields), ...answers};
   const find = (r: RegExp) => Object.entries(fields).find(([label]) => r.test(label))?.[1];
   const result: Lead = {
     name: fields['full name'] || f.name,
     email: f.email,
-    tipologia: find(/tipologia|ambientes|tipo de departamento/) || f.apartment,
-    anticipo: find(/anticipo/) || p.anticipo,
-    cuotas: find(/cuota/) || p.cuotas || p.cuota,
+    tipologia: data.tipologia || find(/tipologia|ambientes|tipo de departamento/) || f.apartment,
+    anticipo: data.anticipo || p.anticipo,
+    cuotas: data.cuotas || p.cuotas || p.cuota,
     plazo: find(/plazo/) || f.timeline,
-    project: find(/desarrollo|proyecto/) || p.desarrollo,
+    project: data.desarrollo || p.desarrollo || lead.development_name_text,
+    obra: data.modalidad_obra,
+    entrega: data.entrega_consultada,
+    cantidad: data.cantidad_cuotas,
   };
   for (const key of Object.keys(result) as (keyof Lead)[]) {
     const v = result[key];

@@ -1,3 +1,4 @@
+import { commercialAnswers } from "./whatsapp-form-context";
 import { assignLeadCampaign } from '@/lib/campaign-messages';
 import { isNewMetaRecontact, reopenMetaContact } from "@/lib/meta-recontact";
 import { createHmac, timingSafeEqual } from "crypto";
@@ -197,14 +198,16 @@ function metaProperties(
   formName = ""
 ): CrmHubSpotProperties {
   const answers = Object.fromEntries(Array.from(fields.entries()));
+  const commercial = commercialAnswers(Object.fromEntries(fields));
   const submission = {
     leadId: lead.id,
     formId: lead.form_id || null,
     formName: formName || "",
     createdTime: lead.created_time || null,
-    fields: answers,
+    fields: {...answers, ...commercial},
   };
   const properties: CrmHubSpotProperties = {
+    ...commercial,
     meta_lead_id: lead.id,
     meta_form_id: lead.form_id || null,
     meta_page_id: lead.page_id || null,
@@ -335,12 +338,7 @@ async function defaultAssignedAgentId() {
 }
 
 function inferredDevelopmentText(fields: Map<string, string>) {
-  for (const [key, value] of Array.from(fields.entries())) {
-    if (/desarrollo|emprendimiento|proyecto|interesa_invertir/.test(key) && value.trim()) {
-      return value.replaceAll("_", " ").replace(/\s+/g, " ").trim();
-    }
-  }
-  return "";
+  return commercialAnswers(Object.fromEntries(fields)).desarrollo || "";
 }
 
 async function matchDevelopment(

@@ -4,13 +4,13 @@ const LABELS = [
   ['neighborhood', '(?:barrio(?: del anuncio)?)'],
   ['name', '(?:full[ _]name|nombre(?: completo| y apellido)?)'],
   ['email', '(?:email|e-mail|correo(?: electr[oó]nico)?)'],
-  ['apartment', '(?:qu[eé] tipo de departamento buscas|tipo de departamento|qu[eé] departamento te interesa|te interesa invertir en departamentos|ambientes)'],
+  ['apartment', '(?:qu[eé] est[aá]s buscando|qu[eé] tipo de departamento buscas|tipo de departamento|qu[eé] departamento te interesa|te interesa invertir en departamentos|ambientes)'],
   ['budget', '(?:cu[aá]l era tu presupuesto\\??|cu[aá]l es tu presupuesto|con qu[eé] presupuesto cont[aá]s para invertir|presupuesto(?: de anticipo)?)'],
   ['phone', '(?:phone[ _]number|tel[eé]fono|n[uú]mero de tel[eé]fono)'],
   ['objective', '(?:cu[aá]l es tu principal objetivo|objetivo(?: principal| de compra)?)'],
   ['timeline', '(?:cu[aá]ndo quer[ií]as avanzar con la compra|cu[aá]ndo te gustar[ií]a realizar la inversi[oó]n|cu[aá]ndo(?: quiere invertir| quer[eé]s invertir)?|plazo(?: de compra)?)'],
   ['confirmation', '(?:te estaremos contactando pronto,? confirmas tu inter[eé]s|confirmas tu inter[eé]s)'],
-  ['purchase', '(?:como tenias pensado realizar la compra|c[oó]mo ten[ií]as pensado realizar la compra|forma de compra|forma de pago)'],
+  ['purchase', '(?:como tenias pensado realizar la compra|c[oó]mo ten[ií]as pensado realizar la compra|qu[eé] plan de pago te queda mejor|plan de pago|forma de compra|forma de pago)'],
 ] as const;
 export function extractWhatsAppForm(text: string): FormContext {
   const result: FormContext = {};
@@ -52,4 +52,37 @@ export function extractAdditionalWhatsAppFields(text: string): Record<string,str
     if (key) fields[key] = match[2].trim();
   }
   return fields;
+}
+
+// Only submitted answers belong here. Ad copy may quote a different payment plan.
+export function commercialAnswers(fields: Record<string, unknown>) {
+  const out: Record<string,string> = {};
+  for (const [key, raw] of Object.entries(fields)) {
+    if (typeof raw !== 'string') continue;
+    const label = key.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+      .replace(/[^a-z0-9]+/g,' ').trim().replace(/^meta field /,'');
+    const value = raw.replaceAll('_',' ').replace(/\s+/g,' ').trim();
+    if (!value || /[{}]|https?:/i.test(value)) continue;
+    if (/que estas buscando|tipologia|tipo de departamento|cuantos ambientes|^ambientes$/.test(label))
+      out.tipologia = value;
+    if (/^(?:(?:que|cual) )?(?:desarrollo|proyecto|emprendimiento)\b/.test(label)
+        && !/\b(en pozo|te sirve|entrega)\b/.test(label) && !/^(si|sí|no)(?=\W|$)/i.test(value))
+      out.desarrollo = value;
+    if (/en pozo/.test(label) && /^(si|sí)(?=\W|$)/i.test(value)) {
+      out.modalidad_obra = 'en pozo';
+      const delivery = label.match(/entrega (?:a |en )?((?:fines de |principios de |mediados de )?20\d\d)\b/);
+      if (delivery) out.entrega_consultada = delivery[1];
+    }
+    if (!/plan de pago|financi|presupuesto|anticipo|cuota|forma de (?:pago|compra)|adelanto/.test(label)) continue;
+    const down = value.match(/(?:anticipo|adelanto)\s*(?:de\s*)?((?:(?:USD|US\$|U\$S|ARS|\$)\s*)?\d[\d.,]*%?)/i);
+    const monthly = value.match(/cuotas?\s*(?:de\s*)?((?:(?:USD|US\$|U\$S|ARS|\$)\s*)?\d[\d.,]*)/i);
+    if (down || monthly) {
+      if (down) out.anticipo = down[1];
+      if (monthly) out.cuotas = monthly[1];
+      const count = value.match(/\b(\d{1,3})\s+cuotas\b/i);
+      if (count) out.cantidad_cuotas = count[1];
+    } else if (/anticipo|adelanto/.test(label) && !/cuota/.test(label)) out.anticipo = value;
+    else if (/cuota/.test(label) && !/cantidad|cuantas|anticipo/.test(label)) out.cuotas = value;
+  }
+  return out;
 }
