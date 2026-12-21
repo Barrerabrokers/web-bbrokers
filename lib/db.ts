@@ -2025,6 +2025,9 @@ export async function getCrmOccupationOptions(options: { agentId: string; includ
     const rows = await sql`SELECT DISTINCT btrim(occupation) AS occupation FROM crm_leads
       WHERE NULLIF(btrim(occupation), '') IS NOT NULL
       AND (${options.includeAll} OR assigned_agent_id=${options.agentId}::uuid)
+      UNION
+      SELECT btrim(value) AS occupation FROM crm_data_properties
+      WHERE type = 'occupation' AND active = TRUE AND NULLIF(btrim(value), '') IS NOT NULL
       ORDER BY occupation`;
     return rows.map(row => String(row.occupation));
   } finally { await releaseSharedDatabase(sql); }

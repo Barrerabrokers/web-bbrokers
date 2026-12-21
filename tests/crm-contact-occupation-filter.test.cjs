@@ -6,3 +6,11 @@ test('activity, status and development constrain both count and paginated result
 test('occupation is parameterized and cannot bypass assigned-agent permissions',async()=>{const api=setup(),value="' OR 1=1 --";await api.getCrmLeadsPage({includeAll:false,agentId:'agent',ownerId:'all',occupation:value});for(const call of api.calls){assert.match(call.query,/l.assigned_agent_id = \$1::uuid/);assert.equal(call.values[0],'agent');assert.ok(call.values.includes(value));assert.ok(!call.query.includes(value));}});
 test('missing occupation filter handles blanks; absent filter preserves existing lists',async()=>{let api=setup();await api.getCrmLeadsPage({includeAll:true,occupation:'__none'});assert.match(api.calls[0].query,/NULLIF\(btrim\(l.occupation\), ''\) IS NULL/);api=setup();await api.getCrmLeadsPage({includeAll:true});assert.ok(!api.calls[0].query.includes('btrim(l.occupation)'));});
 test('activity options are fetched from every accessible contact, not the current page',async()=>{const api=setup();const result=await api.getCrmOccupationOptions({includeAll:false,agentId:'agent'});assert.equal(result[0],'Anestesiologo');assert.match(api.calls[0].query,/SELECT DISTINCT/);assert.match(api.calls[0].query,/assigned_agent_id=/);assert.equal(api.calls[0].values[0],false);assert.equal(api.calls[0].values[1],'agent');});
+
+test('occupation filter also includes the complete active catalog without requiring a matching lead', async () => {
+  const api = setup();
+  await api.getCrmOccupationOptions({includeAll:false, agentId:'agent'});
+  const query = api.calls[0].query;
+  assert.match(query, /UNION\s+SELECT btrim\(value\) AS occupation FROM crm_data_properties\s+WHERE type = 'occupation' AND active = TRUE/);
+  assert.doesNotMatch(query, /LIMIT|OFFSET/i);
+});
