@@ -551,3 +551,10 @@ test('CRM presenta la elección histórica sin modificar el payload de MIA', () 
   assert.equal(guidedChoiceText('Unidad N1_2'),'Unidad N1_2');
   assert.equal(guidedPayload('N1_2'),'N1_2');
 });
+test('Ficha del contacto: respuestas anteriores consecutivas y notas sin modificar', () => {
+  const { guidedActivityText } = require('../lib/mia/flows/guiado-2-opciones.ts');
+  const rows = ['Ambas','N1_2','N1_1'].map(body=>({type:'whatsapp',title:'Respuesta por WhatsApp de El Banquete',body}));
+  assert.deepEqual(rows.map(row=>guidedActivityText(row)), ['Ambas','Vivienda','Inversión']);
+  assert.equal(rows[1].body,'N1_2');
+  assert.equal(guidedActivityText({...rows[1],type:'nota'}),'N1_2');
+});

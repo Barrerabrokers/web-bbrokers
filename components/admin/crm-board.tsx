@@ -1,4 +1,5 @@
 "use client";
+import { guidedActivityText } from "@/lib/mia/flows/guiado-2-opciones";
 import { CrmExportClients } from "@/components/admin/crm-export-clients";
 import { isCrmDevelopmentName } from "@/lib/crm-campaign";
 import { ARGENTINA_PROVINCES } from "@/lib/crm-contact-location";
@@ -3931,7 +3932,7 @@ function ContactDetail({
                   Programado: {formatLeadDate(activity.scheduledAt)}
                 </p>
               )}
-              {activity.body && <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-ink/68">{activity.body}</p>}
+              {activity.body && <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-ink/68">{guidedActivityText(activity)}</p>}
             </article>
           ))}
           {activities.length === 0 && (

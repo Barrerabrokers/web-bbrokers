@@ -748,3 +748,9 @@ export function guidedChoiceText(content: string, previousPrompt?: string) {
   const node = payload.split('_')[0] as Node;
   return labels[node]?.[choice - 1] ?? 'Horario ' + choice;
 }
+
+// CRM activities can exist without their corresponding inbox record.
+export function guidedActivityText(activity: {type:string;body:string;title:string;externalSource?:string|null}, prompt?:string) {
+  if (activity.type !== 'whatsapp' || !activity.body) return activity.body;
+  return guidedChoiceText(activity.body, prompt);
+}

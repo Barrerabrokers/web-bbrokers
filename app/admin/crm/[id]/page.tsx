@@ -1,3 +1,4 @@
+import { guidedActivityText, guidedChoiceText } from '@/lib/mia/flows/guiado-2-opciones';
 import { MIA_RESERVATION_FIELDS, type MiaReservationField } from '@/lib/mia-reservation';
 import { isCrmDevelopmentName } from "@/lib/crm-campaign";
 import { getCrmOwnerHistory } from "@/lib/crm-owner-history";
@@ -82,6 +83,16 @@ export default async function CrmLeadDetailPage({ params: pendingparams, searchP
     getCrmEmailTrackingsForLead(lead.id),
     getCrmDataProperties("occupation"),
   ]);
+  const prompts = new Map<string, string>();
+  let lastPrompt: string | undefined;
+  for (const message of whatsappMessages) {
+    if (message.direction === 'outbound') {
+      lastPrompt = message.senderType === 'ai' ? message.content : undefined;
+    } else if (message.direction === 'inbound' && message.whatsappMessageId && lastPrompt) {
+      prompts.set(message.whatsappMessageId, lastPrompt);
+    }
+  }
+  const activityText = (activity: CrmActivity) => guidedActivityText(activity, prompts.get(activity.externalId || ''));
   const ownerHistory = await getCrmOwnerHistory(lead.id, session.user.role);
   const leadDevelopmentName = lead.developmentName || lead.developmentNameText || "";
   const mappedDevelopment = customDevelopments.find((property) => [property.value, property.label, property.hubspotValue, `text:${property.label}`].filter(Boolean).some((value) => value === lead.developmentId || normalizeDevelopmentName(value) === normalizeDevelopmentName(leadDevelopmentName)));
@@ -123,7 +134,7 @@ export default async function CrmLeadDetailPage({ params: pendingparams, searchP
   const visibleActivities = activities.filter((activity) => {
     if (activityFilter !== "all" && activity.type !== activityFilter) return false;
     if (!activityQuery) return true;
-    return `${activity.title} ${activity.body || ""} ${activity.createdByName || ""}`.toLocaleLowerCase("es-AR").includes(activityQuery);
+    return `${activity.title} ${activityText(activity) || ""} ${activity.createdByName || ""}`.toLocaleLowerCase("es-AR").includes(activityQuery);
   });
 
   return (
@@ -187,7 +198,7 @@ export default async function CrmLeadDetailPage({ params: pendingparams, searchP
                 initialBody={activityFilter === "tarea" && focusedEmail ? `Contactar al cliente por el correo «${focusedEmail.subject || "Sin asunto"}», enviado el ${formatDate(focusedEmail.createdAt)}.${focusedEmail.lastOpenedAt ? ` Última apertura registrada: ${formatDate(focusedEmail.lastOpenedAt)}.` : ""}\nRegistrar el resultado y el próximo paso.` : ""} />
               </div>
               <div className="relative mt-6 space-y-3 before:absolute before:bottom-4 before:left-[17px] before:top-4 before:w-px before:bg-ink/12">
-                {visibleActivities.map((activity) => <div key={activity.id} className="relative pl-12"><span className="absolute left-0 top-4 z-[1] flex h-9 w-9 items-center justify-center rounded-full bg-[#006b6b] text-white ring-4 ring-white"><ActivityIcon type={activity.type} /></span><ActivityCard activity={activity} /></div>)}
+                {visibleActivities.map((activity) => <div key={activity.id} className="relative pl-12"><span className="absolute left-0 top-4 z-[1] flex h-9 w-9 items-center justify-center rounded-full bg-[#006b6b] text-white ring-4 ring-white"><ActivityIcon type={activity.type} /></span><ActivityCard activity={activity} text={activityText(activity)} /></div>)}
                 {visibleActivities.length === 0 && <div className="relative rounded-lg border border-dashed border-ink/15 px-5 py-10 text-center"><NotebookPen className="mx-auto h-8 w-8 text-ink/28" /><p className="mt-3 text-sm font-medium text-ink">No encontramos actividades</p><p className="mt-1 text-sm text-ink/55">Probá otro filtro o una búsqueda diferente.</p></div>}
               </div>
             </section>
@@ -236,7 +247,7 @@ function WhatsAppHistoryPanel({ messages, activities, href }: { messages: WhatsA
   }));
   const history = [...messages.map((message) => ({ id: message.id, content: message.content, direction: message.direction, createdAt: message.createdAt })), ...activityMessages]
     .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
-  return <section className="rounded-xl bg-white p-5 ring-1 ring-ink/10"><div className="flex items-center justify-between gap-3 border-b border-ink/10 pb-4"><span className="flex items-center gap-3 text-[#006b6b]"><MessageCircle className="h-5 w-5" /><h2 className="text-base font-semibold text-ink">Conversación de WhatsApp</h2></span><span className="text-xs font-medium text-ink/50">{history.length}</span></div>{history.length ? <ol className="mt-3 max-h-[600px] space-y-2 overflow-y-auto" aria-label="Historial registrado de WhatsApp">{history.map((message) => <li key={message.id} className={`flex ${message.direction === "outbound" ? "justify-end" : "justify-start"}`}><div className={`max-w-[88%] rounded-lg px-3 py-2 ${message.direction === "outbound" ? "bg-[#e7f4f2] text-[#064f4f]" : "bg-[#f3f4f4] text-ink"}`}><p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{message.content}</p><time className="mt-1 block text-[10px] font-medium opacity-55">{new Intl.DateTimeFormat("es-AR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(message.createdAt))}</time></div></li>)}</ol> : <p className="mt-4 text-sm leading-relaxed text-ink/60">Todavía no hay mensajes registrados con este contacto.</p>}{href && <a href={href} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex min-h-10 items-center justify-center rounded-lg border border-[#006b6b] px-4 text-sm font-medium text-[#006b6b] transition-colors hover:bg-[#e7f4f2] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#006b6b] focus-visible:ring-offset-2">Abrir WhatsApp</a>}</section>;
+  return <section className="rounded-xl bg-white p-5 ring-1 ring-ink/10"><div className="flex items-center justify-between gap-3 border-b border-ink/10 pb-4"><span className="flex items-center gap-3 text-[#006b6b]"><MessageCircle className="h-5 w-5" /><h2 className="text-base font-semibold text-ink">Conversación de WhatsApp</h2></span><span className="text-xs font-medium text-ink/50">{history.length}</span></div>{history.length ? <ol className="mt-3 max-h-[600px] space-y-2 overflow-y-auto" aria-label="Historial registrado de WhatsApp">{history.map((message,i) => <li key={message.id} className={`flex ${message.direction === "outbound" ? "justify-end" : "justify-start"}`}><div className={`max-w-[88%] rounded-lg px-3 py-2 ${message.direction === "outbound" ? "bg-[#e7f4f2] text-[#064f4f]" : "bg-[#f3f4f4] text-ink"}`}><p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{message.direction === 'inbound' ? guidedChoiceText(message.content, history[i-1]?.direction === 'outbound' ? history[i-1].content : undefined) : message.content}</p><time className="mt-1 block text-[10px] font-medium opacity-55">{new Intl.DateTimeFormat("es-AR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(message.createdAt))}</time></div></li>)}</ol> : <p className="mt-4 text-sm leading-relaxed text-ink/60">Todavía no hay mensajes registrados con este contacto.</p>}{href && <a href={href} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex min-h-10 items-center justify-center rounded-lg border border-[#006b6b] px-4 text-sm font-medium text-[#006b6b] transition-colors hover:bg-[#e7f4f2] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#006b6b] focus-visible:ring-offset-2">Abrir WhatsApp</a>}</section>;
 }
 
 function ActionPanel({ icon, title, description, href, action, external }: { icon: ReactNode; title: string; description: string; href?: string; action: string; external?: boolean }) {
@@ -252,8 +263,8 @@ function ActivityIcon({ type }: { type: string }) {
   if (type === "reunion") return <CalendarDays className="h-4 w-4" />;
   return <NotebookPen className="h-4 w-4" />;
 }
-function ActivityCard({ activity }: { activity: CrmActivity }) {
-  return <article className="rounded-xl bg-white p-4 ring-1 ring-ink/10"><div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between"><div><p className="text-sm font-semibold text-ink">{activity.title}</p><p className="mt-1 text-xs text-ink/50">{ACTIVITY_LABELS[activity.type] || activity.type}{activity.createdByName ? ` · ${activity.createdByName}` : ""}</p></div><span className="inline-flex items-center gap-1 text-xs text-ink/45"><Clock3 className="h-3.5 w-3.5" />{formatDate(activity.createdAt)}</span></div>{activity.scheduledAt && <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#006b6b]"><CalendarDays className="h-3.5 w-3.5" />Programado: {formatDate(activity.scheduledAt)}</p>}{activity.body && <p className="mt-3 whitespace-pre-line break-words text-sm leading-relaxed text-ink/68">{activity.body}</p>}<CrmActivityEditor activity={activity} /></article>;
+function ActivityCard({ activity, text }: { activity: CrmActivity; text: string }) {
+  return <article className="rounded-xl bg-white p-4 ring-1 ring-ink/10"><div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between"><div><p className="text-sm font-semibold text-ink">{activity.title}</p><p className="mt-1 text-xs text-ink/50">{ACTIVITY_LABELS[activity.type] || activity.type}{activity.createdByName ? ` · ${activity.createdByName}` : ""}</p></div><span className="inline-flex items-center gap-1 text-xs text-ink/45"><Clock3 className="h-3.5 w-3.5" />{formatDate(activity.createdAt)}</span></div>{activity.scheduledAt && <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#006b6b]"><CalendarDays className="h-3.5 w-3.5" />Programado: {formatDate(activity.scheduledAt)}</p>}{activity.body && <p className="mt-3 whitespace-pre-line break-words text-sm leading-relaxed text-ink/68">{text}</p>}<CrmActivityEditor activity={activity} /></article>;
 }
 function InfoRow({ label, value }: { label: string; value: string }) {
   return <div className="border-b border-ink/8 pb-3"><dt className="text-xs font-medium capitalize text-ink/48">{label}</dt><dd className="mt-1 break-words text-sm font-medium text-ink [overflow-wrap:anywhere]">{value}</dd></div>;
