@@ -1,7 +1,7 @@
 import Link from 'next/link';
-import { tourLink } from '@/lib/development-tour';
+import Viewer from './viewer';
 import { readTour } from '@/lib/development-tour-db';
-import { TourActions } from '@/components/tour/actions';
+
 export const dynamic = 'force-dynamic';
 import type { Metadata } from 'next';
 import { absoluteUrl } from '@/lib/seo';
@@ -27,12 +27,11 @@ export const metadata: Metadata = {
 };
 export default async function Page() {
   const record = await readTour('newbery-place');
+  if (record?.tour.tourActivo) return <Viewer />;
   return (
     <main className="grid min-h-[100dvh] place-content-center gap-6 bg-stone-950 text-white">
       <h1>Newbery Place · Barrera Brokers</h1>
-      {record && (
-        <TourActions share={false} link={tourLink(record.tour, 'newbery-place')} name={record.name} />
-      )}
+      <p>El recorrido no está disponible por el momento.</p>
       <Link href="/desarrollos/newbery-place">← Volver a la ficha</Link>
     </main>
   );
