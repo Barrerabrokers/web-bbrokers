@@ -302,7 +302,7 @@ export default function Viewer() {
               </>
             ) : (
               <>
-                <p>Av. Jorge Newbery 2510 · Belgrano</p>
+                <p>Jorge Newbery 2510, esquina Zapata · Colegiales</p>
                 <p>Recorré los interiores y los espacios comunes del edificio.</p>
                 <a className={css.row} href={'mailto:' + email}>
                   {email}

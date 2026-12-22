@@ -91,6 +91,12 @@ export function DevelopmentHero({ model }: DevelopmentHeroProps) {
               >
                 Ver unidades
               </a>
+              {development.slug === "newbery-place" && (
+                <Link href="/desarrollos/newbery-place/tour" target="_blank" rel="noopener"
+                  className="inline-flex min-h-12 items-center gap-2 rounded-full border border-white/40 bg-white/10 px-6 text-[11px] font-semibold uppercase tracking-[0.16em] text-white">
+                  Tour virtual ↗
+                </Link>
+              )}
               {model.brochureHref && (
                 <Link
                   href={model.brochureHref}
@@ -125,7 +131,7 @@ export function DevelopmentHero({ model }: DevelopmentHeroProps) {
                   Avance
                 </span>
                 <strong className="mt-1 block font-display text-2xl font-light">
-                  {development.progress}%
+                  {development.slug === "newbery-place" && !development.progress ? "A confirmar" : development.progress + "%"}
                 </strong>
               </div>
             </div>

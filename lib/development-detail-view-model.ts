@@ -123,8 +123,9 @@ export function buildDevelopmentDetailModel({
     : videoUrls;
   const units = safeUnits(development);
   const availableUnits = units.filter((unit) => unit.status === "disponible");
-  const { minArea, maxArea } = getAreaRange(units.filter(unit => !isAccessoryUnit(unit)));
-  const typologies = development.slug === "we-surf-recoleta" ? ["2 ambientes integrados", "PH — Penthouse"] : getTypologies(units);
+  const newbery = development.slug === "newbery-place";
+  const { minArea, maxArea } = newbery ? { minArea: 48.58, maxArea: 79.4 } : getAreaRange(units.filter(unit => !isAccessoryUnit(unit)));
+  const typologies = newbery ? ["2 ambientes", "3 ambientes"] : development.slug === "we-surf-recoleta" ? ["2 ambientes integrados", "PH — Penthouse"] : getTypologies(units);
   const statusLabel = development.slug === "dorrego-place" ? "En etapa Instalaciones" : DEVELOPMENT_STATUS_LABELS[development.status];
   const fullAddress = `${development.address}, ${development.location}, Ciudad de Buenos Aires, Argentina`;
   const encodedAddress = encodeURIComponent(fullAddress);
@@ -147,7 +148,7 @@ export function buildDevelopmentDetailModel({
     },
     {
       label: "Avance",
-      value: development.slug === "dorrego-place" ? "Instalaciones" : `${development.progress}%`,
+      value: newbery && !development.progress ? "A confirmar" : development.slug === "dorrego-place" ? "Instalaciones" : `${development.progress}%`,
       supporting: statusLabel,
     },
   ];

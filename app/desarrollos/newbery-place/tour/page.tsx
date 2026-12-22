@@ -7,7 +7,7 @@ import type { Metadata } from 'next';
 import { absoluteUrl } from '@/lib/seo';
 
 const title = 'Newbery Place | Tour virtual | Barrera Brokers';
-const description = 'Recorré la fachada, los interiores y los espacios comunes de Newbery Place en Belgrano.';
+const description = 'Recorré la fachada, los interiores y los espacios comunes de Newbery Place en Colegiales.';
 const url = absoluteUrl('/desarrollos/newbery-place/tour');
 const image = absoluteUrl('/tours/newbery-place/newbery-place.jpg');
 export const metadata: Metadata = {

@@ -29,7 +29,25 @@ export function DevelopmentUnitsSection({ model, shareToken, passes, sharedValue
         </div>
 
         <div data-dev-reveal>
-          <UnitsList
+          {development.slug === "newbery-place" && !listedUnits.length ? (
+            <>
+              <div className="grid gap-4 md:grid-cols-3">
+                {[
+                  ["Pisos 1, 4, 5, 6 y 7", "2 ambientes", "01 · 52 m²", "02 · 48,90 m²", "03 · 48,58 m²"],
+                  ["Pisos 2 y 3", "3 ambientes", "01 · 79,40 m²", "02 · 71,73 m²"],
+                  ["Piso 8", "2 ambientes con terraza", "801 · 63,10 m²", "802 · 65,70 m²"],
+                ].map(([floor, rooms, ...areas]) => (
+                  <div key={floor} className="border border-white/20 p-6">
+                    <p className="text-sm text-[#d8c4af]">{floor}</p>
+                    <h3 className="my-4 font-display text-3xl">{rooms}</h3>
+                    {areas.map(area => <p key={area} className="border-t border-white/15 py-2">{area}</p>)}
+                    <a className="mt-5 inline-block underline" href="#contacto-desarrollo">Consultar disponibilidad</a>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-6 text-sm text-white/75">Superficies totales orientativas según los planos del proyecto. Consultá las unidades disponibles y condiciones vigentes.</p>
+            </>
+          ) : <UnitsList
             units={listedUnits}
             canSeePrices={!!model.canSeeFinalPrices} passes={passes} sharedValues={sharedValues}
             developmentFeatures={development.features}
@@ -37,7 +55,7 @@ export function DevelopmentUnitsSection({ model, shareToken, passes, sharedValue
             developmentLocation={`${development.address} · ${development.location}`}
             developmentSlug={development.slug}
             shareToken={development.visibility === "agents" ? shareToken : undefined}
-          />
+          />}
         </div>
       </div>
     </section>
